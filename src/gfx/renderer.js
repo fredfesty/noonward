@@ -13,11 +13,11 @@ export const QUALITY = {
   ultra: { scale: 1, fog: 28, shadow: 3072, ao: 1, det: 1024, fire: 2048, lod: 1.6 },
   high: { scale: 0.9, fog: 18, shadow: 2048, ao: 1, det: 1024, fire: 2048, lod: 2.2 },
   medium: { scale: 0.72, fog: 12, shadow: 1536, ao: 1, det: 512, fire: 1024, lod: 3, px: 1500000 },
-  low: { scale: 0.8, fog: 7, shadow: 1024, ao: 0, det: 512, fire: 512, lod: 12, px: 580000, lite: 1 },
+  low: { scale: 0.8, fog: 7, shadow: 1024, ao: 0, det: 512, fire: 512, lod: 19, px: 560000, lite: 1 },
 };
 
 // models that keep their looks longer (above 1) or can be made simpler sooner (below 1)
-const KEEP = { hide: 2.4, junk: 3, crate: 3, lens: 2, mirror: 2, rib: 1.2, rib2: 1.2, crystal: .8, row1: .5, row2: .5, wheel: .7, stem: .9 };
+const KEEP = { hide: 2.4, junk: 3, crate: 3, lens: 2, mirror: 2, rib: 1.2, rib2: 1.2, crystal: .8, row1: .55, row2: .55, wheel: .7, stem: 1.1, butte: .35, pillar1: .6, pillar2: .6, spire: .8, trunk: .7, p_petal: 1.6, petal: 1.3, mastp: .7, rail: .8, girder: .7, fern: 1.1, z_far: 1 };
 export class Renderer {
   constructor() {
     this.canvas = canvas; this.q = Object.assign({}, QUALITY.low); this.vars = {}; this.eye = [0, -30, 6]; this.meshes = {}; this.lists = new Map(); this.frame = 0; this.stats = { gpu: 0 };
@@ -48,7 +48,7 @@ export class Renderer {
     if (!skins) { const s = list.filter(m => this.skins && this.skins(m.name)); if (s.length) { this.loadMeshes(s, this.skins); list = list.filter(m => !s.includes(m)); } }
     // how far the lower part of a model reaches from its own upright axis
     this.wide = this.wide || {}; for (const m of list) { let q = 0; for (let i = 0; i < m.n; i++) { const z = m.bb[2] + m.pos[i * 3 + 2] * (m.bb[5] - m.bb[2]) / 65535; if (z < -.3 || z > 4) continue; const x = m.bb[0] + m.pos[i * 3] * (m.bb[3] - m.bb[0]) / 65535, y = m.bb[1] + m.pos[i * 3 + 1] * (m.bb[4] - m.bb[1]) / 65535; q = max(q, x * x + y * y); } this.wide[m.name] = Math.sqrt(q); }
-    const chain = []; if (!skins) { list = list.slice(); for (const m of [...list]) if (!/^p_/.test(m.name)) { const L = simpler(m); L.forEach((q, i) => { q.name = m.name + '#' + (i + 1); list.push(q); }); if (L.length) chain.push([m.name, m.e, L.map(q => [q.name, q.e])]); } }
+    const chain = []; if (!skins) { list = list.slice(); for (const m of [...list]) { const L = simpler(m); L.forEach((q, i) => { q.name = m.name + '#' + (i + 1); list.push(q); }); if (L.length) chain.push([m.name, m.e, L.map(q => [q.name, q.e])]); } }
     let nv = 0, ni = 0; for (const m of list) { nv += m.n; ni += m.m; }
     const vb = new ArrayBuffer(nv * 20), u16 = new Uint16Array(vb), i16 = new Int16Array(vb), u8 = new Uint8Array(vb), ib = new Uint32Array(ni); let v0 = 0, i0 = 0;
     for (const m of list) {
@@ -102,12 +102,17 @@ export class Renderer {
     this.bl = []; let bw = hw, bh = hh; for (let i = 0; i < 7 && min(bw, bh) > 4; i++) { const t = tex(bw, bh, 'rgba16f'); this.bl.push({ t, f: fbo([t]), w: bw, h: bh }); bw = (bw + 1) >> 1; bh = (bh + 1) >> 1; } this.reset = true;
   }
   // ---------------------------------------------------------------- submission
-  begin() { this.lodK = 720 / (2 * Math.tan((this.fov || .5) / 2)); for (const k in this.meshes) this.meshes[k].n = 0; this.fxN[0] = this.fxN[1] = this.fxN[2] = 0; this.lN = 0; this.dN = 0; this.bN = 0; this.cN = 0; this.kN = 0; this.kI = 0; this.kS = 0; }
+  // where the next picture is taken from: decides how fine each model is drawn, and on weak cards what can be left out
+  look(cam) { const n = v => { const l = hypot(...v) || 1; return v.map(q => q / l); }, f = n([0, 1, 2].map(k => cam.at[k] - cam.eye[k])), u = cam.up || [0, 0, 1], t = Math.tan(cam.fov / 2); this.eye = cam.eye; this.lodK = 360 / t; this.view = this.q.lite ? { e: cam.eye, f, r: n([f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]]), w: t * this.w / this.h * 1.04 } : null; }
+  begin() { for (const k in this.meshes) this.meshes[k].n = 0; this.fxN[0] = this.fxN[1] = this.fxN[2] = 0; this.lN = 0; this.dN = 0; this.bN = 0; this.cN = 0; this.kN = 0; this.kI = 0; this.kS = 0; }
   // fr: 16 bone matrices now, pv: the same a frame ago (flat arrays)
   body(name, now, prev, o) { const r = this.bN++; if (r >= 48) return; this.bD.set(now, r * 384); this.bD.set(prev, r * 384 + 192); this.mesh(name, ZERO, Object.assign({}, o, { vx: r, vy: 0, vz: 0 })); }
   // T: 3x4 transform. o: flash, glow, burn, wobble, seed, hero, vx, vy, vz (movement since last frame)
   mesh(name, T, o = null) {
     let m = this.meshes[name]; if (!m && name.startsWith('z_') && this.meshes[name.slice(2)]) { m = this.meshes[name] = Object.assign({}, this.meshes[name.slice(2)], { name, data: new Float32Array(IN * 16), n: 0 }); this.order.push(m); if (m.lods) m.lods = m.lods.map((l, i) => { const c = this.meshes[name + '#' + (i + 1)] = Object.assign({}, l, { name: name + '#' + (i + 1), data: new Float32Array(IN * 16), n: 0 }); this.order.push(c); return c; }); } if (!m) { if (!this.warned) this.warned = {}; if (!this.warned[name]) { this.warned[name] = 1; console.warn('missing mesh ' + name); } return; }
+    if (this.view && T !== ZERO) { // wholly outside the picture, and too far away for its shadow to fall into it
+      const B = m.bb, V = this.view, sx = hypot(T[0], T[4], T[8]), sy = hypot(T[1], T[5], T[9]), sz = hypot(T[2], T[6], T[10]), a = (B[0] + B[3]) / 2, b = (B[1] + B[4]) / 2, c = (B[2] + B[5]) / 2, R = hypot((B[3] - B[0]) * sx, (B[4] - B[1]) * sy, (B[5] - B[2]) * sz) / 2, x = T[0] * a + T[1] * b + T[2] * c + T[3] - V.e[0], y = T[4] * a + T[5] * b + T[6] * c + T[7] - V.e[1], z = T[8] * a + T[9] * b + T[10] * c + T[11] - V.e[2];
+      const f = x * V.f[0] + y * V.f[1] + z * V.f[2], u = Math.abs(x * V.r[0] + y * V.r[1] + z * V.r[2]); if (f < -R || u > max(f, 0) * V.w + R * 1.15 + (y < 0 ? 1 : 5)) return; }
     if (m.lods) { const e = this.eye, d = hypot(T[3] - e[0], T[7] - e[1], T[11] - e[2]), k = this.lodK * hypot(T[0], T[4], T[8]) / max(d, 1); let g = -1; while (g + 1 < m.lods.length && m.lods[g + 1].e * k < this.q.lod) g++; if (g >= 0) m = m.lods[g]; }
     let i = m.n * IN; if (i + IN > m.data.length) { const d = new Float32Array(m.data.length * 2); d.set(m.data); m.data = d; } const d = m.data; m.n++; for (let k = 0; k < 12; k++) d[i + k] = T[k];
     if (o) { d[i + 12] = o.vx || 0; d[i + 13] = o.vy || 0; d[i + 14] = o.vz || 0; d[i + 15] = o.fade !== undefined && o.fade < 1 ? -1 - o.fade : (o.flash || 0); d[i + 16] = o.glow === undefined ? 1 : o.glow; d[i + 17] = o.burn || 0; d[i + 18] = o.wobble || 0; d[i + 19] = min(o.seed || 0, 0.99) + (o.hero ? 1 : 0); }
@@ -138,7 +143,7 @@ export class Renderer {
     gl.bindVertexArray(null);
   }
   render(cam, E, time, dt) {
-    this.eye = cam.eye; this.fov = cam.fov; if (this.mute) return; // tests that only need the logic
+     if (this.mute) return; // tests that only need the logic
     const { p, T, F, w, h } = this, fr = this.frame++, tq = this.timerStart(); gl.disable(gl.SCISSOR_TEST); gl.colorMask(true, true, true, true);
     // matrices
     const asp = w / h, near = 0.6, far = E.far || 160; perspective(this.P, cam.fov, asp, near, far); lookAt(this.V, cam.eye, cam.at, cam.up); mul4(this.VPn, this.P, this.V); this.PJ.set(this.P);

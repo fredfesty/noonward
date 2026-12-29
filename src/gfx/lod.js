@@ -7,8 +7,9 @@ export function edgeOf(m) { // typical length of a triangle's side
 }
 function cluster(m, cell) {
   const S = [0, 1, 2].map(k => (m.bb[k + 3] - m.bb[k]) / 65535 / cell), cells = new Map(), groups = new Map(), toG = new Uint32Array(m.n), cp = [], gs = [], v = [0, 0, 0];
+  const at = i => (m.pos[i * 3] * 65536 + m.pos[i * 3 + 1]) * 65536 + m.pos[i * 3 + 2], lit = new Set(); if (/^row/.test(m.name)) for (let i = 0; i < m.n; i++) if (m.par[i * 4 + 2] > 20) lit.add(at(i)); // lit windows keep their shape
   for (let i = 0; i < m.n; i++) {
-    const x = m.pos[i * 3], y = m.pos[i * 3 + 1], z = m.pos[i * 3 + 2], k = (floor(x * S[0]) * 4096 + floor(y * S[1])) * 4096 + floor(z * S[2]); let c = cells.get(k); if (c === undefined) { c = cp.length / 4; cells.set(k, c); cp.push(0, 0, 0, 0); } cp[c * 4] += x; cp[c * 4 + 1] += y; cp[c * 4 + 2] += z; cp[c * 4 + 3]++;
+    const x = m.pos[i * 3], y = m.pos[i * 3 + 1], z = m.pos[i * 3 + 2], w = lit.size && lit.has(at(i)) ? 3 : 1, k = (((floor(x * S[0] * w) * 4096 + floor(y * S[1] * w)) * 4096 + floor(z * S[2] * w))) * 2 + (w > 1 ? 1 : 0); let c = cells.get(k); if (c === undefined) { c = cp.length / 4; cells.set(k, c); cp.push(0, 0, 0, 0); } cp[c * 4] += x; cp[c * 4 + 1] += y; cp[c * 4 + 2] += z; cp[c * 4 + 3]++;
     oct(m.nrm, v, i * 2); const side = abs(v[0]) > abs(v[1]) && abs(v[0]) > abs(v[2]) ? (v[0] > 0 ? 0 : 1) : abs(v[1]) > abs(v[2]) ? (v[1] > 0 ? 2 : 3) : v[2] > 0 ? 4 : 5, gk = (c * 6 + side) * 256 + m.par[i * 4 + 3]; let g = groups.get(gk);
     if (g === undefined) { g = gs.length; groups.set(gk, g); gs.push({ c, n: 0, v: [0, 0, 0], q: [0, 0, 0, 0, 0, 0, 0], l: m.par[i * 4 + 3] }); } const G = gs[g]; G.n++; for (let j = 0; j < 3; j++) G.v[j] += v[j]; for (let j = 0; j < 4; j++) G.q[j] += m.col[i * 4 + j]; for (let j = 0; j < 3; j++) G.q[4 + j] += m.par[i * 4 + j]; toG[i] = g;
   }
