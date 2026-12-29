@@ -8,6 +8,8 @@ if (!gl) caps.err = 'This game needs WebGL 2. Please open it in a recent Chrome,
 else if (!gl.getExtension('EXT_color_buffer_float')) { caps.ok = false; caps.err = 'This graphics chip cannot draw to HDR textures, which the game needs.'; }
 else {
   gl.getExtension('OES_texture_float_linear'); gl.getExtension('EXT_float_blend');
+  // flat values from a triangle's first corner: with the usual last one, Chrome on Windows has to add a slow extra stage to every triangle
+  const pv = gl.getExtension('WEBGL_provoking_vertex'); if (pv && !/[?&]pv=0/.test(Q)) pv.provokingVertexWEBGL(pv.FIRST_VERTEX_CONVENTION_WEBGL);
   caps.aniso = gl.getExtension('EXT_texture_filter_anisotropic'); caps.timer = gl.getExtension('EXT_disjoint_timer_query_webgl2'); caps.par = gl.getExtension('KHR_parallel_shader_compile');
   const d = gl.getExtension('WEBGL_debug_renderer_info'); caps.gpu = d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : 'unknown';
 }
