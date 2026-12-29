@@ -13,9 +13,11 @@ export const QUALITY = {
   ultra: { scale: 1, fog: 28, shadow: 3072, ao: 1, det: 1024, fire: 2048, lod: 1.6 },
   high: { scale: 0.9, fog: 18, shadow: 2048, ao: 1, det: 1024, fire: 2048, lod: 2.2 },
   medium: { scale: 0.72, fog: 12, shadow: 1536, ao: 1, det: 512, fire: 1024, lod: 3, px: 1500000 },
-  low: { scale: 0.8, fog: 7, shadow: 1024, ao: 0, det: 512, fire: 512, lod: 9, px: 620000, lite: 1 },
+  low: { scale: 0.8, fog: 7, shadow: 1024, ao: 0, det: 512, fire: 512, lod: 12, px: 580000, lite: 1 },
 };
 
+// models that keep their looks longer (above 1) or can be made simpler sooner (below 1)
+const KEEP = { hide: 2.4, junk: 3, crate: 3, lens: 2, mirror: 2, rib: 1.2, rib2: 1.2, crystal: .8, row1: .5, row2: .5, wheel: .7, stem: .9 };
 export class Renderer {
   constructor() {
     this.canvas = canvas; this.q = Object.assign({}, QUALITY.low); this.vars = {}; this.eye = [0, -30, 6]; this.meshes = {}; this.lists = new Map(); this.frame = 0; this.stats = { gpu: 0 };
@@ -52,7 +54,7 @@ export class Renderer {
       for (let i = 0; i < m.m; i++) ib[i0 + i] = m.idx[i] + v0;
       this.meshes[m.name] = { name: m.name, first: i0 * 4, count: m.m, b0: m.bb.slice(0, 3), b1: [m.bb[3] - m.bb[0], m.bb[4] - m.bb[1], m.bb[5] - m.bb[2]], bb: m.bb, tex: m.tex || 1, skin: !!skins, data: new Float32Array(IN * 16), n: 0, off: 0, vao: null }; v0 += m.n; i0 += m.m;
     }
-    for (const [n, e, L] of chain) { const b = this.meshes[n]; b.e = e; b.lods = L.map(([k, q]) => { const l = this.meshes[k]; l.e = q; return l; }); b.lods.forEach((l, i) => { l.low = b.lods[min(i + 1, b.lods.length - 1)]; }); b.low = b.lods[0]; }
+    for (const [n, e, L] of chain) { const b = this.meshes[n], f = KEEP[n] || 1; b.e = e * f; b.lods = L.map(([k, q]) => { const l = this.meshes[k]; l.e = q * f; return l; }); b.lods.forEach((l, i) => { l.low = b.lods[min(i + 1, b.lods.length - 1)]; }); b.low = b.lods[0]; }
     // near things first, so the depth test can skip whatever they hide
     const rank = n => /^(b_|s_)/.test(n) ? 5 : 1; this.order = Object.values(this.meshes).sort((a, b) => rank(a.name) - rank(b.name));
     this.tris = (this.tris || 0) + ni / 3; const vao = gl.createVertexArray(); for (const m of list) this.meshes[m.name].vao = vao; gl.bindVertexArray(vao); const B = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, B); gl.bufferData(gl.ARRAY_BUFFER, vb, gl.STATIC_DRAW);

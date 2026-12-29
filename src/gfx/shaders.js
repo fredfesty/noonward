@@ -155,7 +155,13 @@ void main(){float d=texture(uD,uv).r;vec4 h=uIVP*vec4(vec3(uv,d)*2.-1.,1.);vec3 
  vec3 ky=uKey*sh;if(uSea.x>0.){vec2 q=(P.xy-uL.xy/uL.z*P.z)*uSea.z;ky*=mix(vec3(1.),.26+vec3(texture(uCau,q).r,texture(uCau,q+vec2(.005,.002)).r,texture(uCau,q+vec2(.010,.004)).r)*.92,uSea.x);}
  vec3 c=lit(N,V,uL,df,f0,r,org)*ky;
  if(uSpC.a>0.){vec3 l=uSpP.xyz-P;float d2=length(l);l/=d2;float k=smoothstep(uSpD.w,uSpD.w+(1.-uSpD.w)*.6,dot(-l,uSpD.xyz));c+=lit(N,V,l,df,f0,max(r,.2),org)*uSpC.rgb*k*pow(sat(1.-d2/uSpP.w),1.3)/(1.+d2*d2*.010)*mix(.25,1.,occ);}
+
+#ifdef LITE
+ c+=df*max(dot(N,uFillD),0.)*.318*uFill*mix(.25,1.,occ);
+#else
  c+=lit(N,V,uFillD,df,f0,max(r,.25),org)*uFill*mix(.25,1.,occ);
+#endif
+
  vec3 amb=mix(uGnd,uSky,N.z*.5+.5);c+=df*amb*occ*(1.+.35*alb*(1.-occ));
  vec3 R=reflect(-V,N);float so=sat(pow(nv+occ,exp2(-16.*r-1.))-1.+occ);vec3 ev=env(R,r);
  if(uRf.x>0.&&r<.42&&N.z>.7&&R.z>.01){float j=ign(gl_FragCoord.xy+5.588238*mod(uFrame,64.)),st=.22;vec3 q=P+N*.03;bool ok=false;vec2 su=vec2(0);q+=R*st*j;for(int i=0;i<22;i++){q+=R*st;st*=1.17;vec4 k=uVPc*vec4(q,1.);vec3 n3=k.xyz/k.w*.5+.5;if(any(lessThan(n3.xy,vec2(.002)))||any(greaterThan(n3.xy,vec2(.998))))break;float dd=texture(uD,n3.xy).r;vec4 hh=uIVP*vec4(vec3(n3.xy,dd)*2.-1.,1.);vec3 hp=hh.xyz/hh.w;float ex=length(q-uCam)-length(hp-uCam);if(ex>0.&&ex<st*1.6+.25&&dd<1.){ok=true;q=hp;su=n3.xy;break;}}
