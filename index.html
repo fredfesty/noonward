@@ -2066,9 +2066,10 @@ const stepped = World.prototype.step; World.prototype.step = function (I) { cons
 // ---------------------------------------------------------------- keep it smooth: lower the resolution a little when the graphics card cannot keep up
 let sum = 0, cnt = 0, good = 0, lift = 1, tried = 0; function adapt(dt) {
   if (document.hidden || G.state === 'load' || R.want) { sum = cnt = 0; return; } if (dt > .25) return; sum += dt; if (++cnt < 40) return; const a = sum / cnt; sum = cnt = 0;
-  if (a > 1 / 51) { good = 0; if (tried > 0) { lift = 0; tried = 0; } if (R.dyn > .75) { R.dyn = max(.7, R.dyn - (a > 1 / 35 ? .2 : .1)); layout(); } else if (G.auto && G.q !== 'low') tier(LEVEL[LEVEL.indexOf(G.q) - 1]); else if (R.dyn > .62) { R.dyn = .6; layout(); } } else { if (tried > 0) tried--; if (++good > 30 && lift && R.dyn < 1) { R.dyn = min(1, R.dyn + .1); good = 0; tried = 8; layout(); } }
+  if (R.q.lite && a > 1 / 57.5 && a <= 1 / 51 && R.dyn > .86) { good = 0; if (tried > 0) { lift = 0; tried = 0; } R.dyn = max(.85, R.dyn - .08); layout(); } // weak cards: a little softer rather than nearly smooth
+  else if (a > 1 / 51) { good = 0; if (tried > 0) { lift = 0; tried = 0; } if (R.dyn > .75) { R.dyn = max(.7, R.dyn - (a > 1 / 35 ? .2 : .1)); layout(); } else if (G.auto && G.q !== 'low') tier(LEVEL[LEVEL.indexOf(G.q) - 1]); else if (R.dyn > .62) { R.dyn = .6; layout(); } } else { if (tried > 0) tried--; if (++good > 30 && lift && R.dyn < 1) { R.dyn = min(1, R.dyn + .1); good = 0; tried = 8; layout(); } }
 }
-if (TEST) window.T = { get W() { return W; }, G, S: () => S, get R() { return R; }, A: () => A, ui, input, ORDER, FILMS, go, stage, play, begin, film, frame, none, C, put(x, z) { const h = W.s.h; h.x = x; h.z = z ?? W.floor(x, 99, 0).z; h.st = 'ground'; h.fall = h.z; h.heat = 0; W.s.p.x = x - 2; W.s.p.z = h.z; S.cam.cut = true; }, run(s, I = {}, draw = 6) { const n = Math.round(s * 60); for (let i = 0; i < n; i++) { R.mute = i < n - draw; frame(1 / 60, { ...none(), ...I }); } R.mute = false; } };
+if (TEST) window.T = { adapt, get W() { return W; }, G, S: () => S, get R() { return R; }, A: () => A, ui, input, ORDER, FILMS, go, stage, play, begin, film, frame, none, C, put(x, z) { const h = W.s.h; h.x = x; h.z = z ?? W.floor(x, 99, 0).z; h.st = 'ground'; h.fall = h.z; h.heat = 0; W.s.p.x = x - 2; W.s.p.z = h.z; S.cam.cut = true; }, run(s, I = {}, draw = 6) { const n = Math.round(s * 60); for (let i = 0; i < n; i++) { R.mute = i < n - draw; frame(1 / 60, { ...none(), ...I }); } R.mute = false; } };
 boot();
 
 return {};})();
