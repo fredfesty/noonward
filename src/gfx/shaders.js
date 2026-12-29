@@ -124,7 +124,7 @@ export const LIGHT_FS = COM + SHADOWFN + BRDF + WATER + `in vec2 uv;out vec4 o;
 uniform sampler2D uG0,uG1,uG2,uD,uAO,uEnv,uNoise;uniform mat4 uIVP;uniform vec3 uCam,uL,uKey,uSky,uGnd,uFillD,uFill,uRim,uEnvK,uEnvS,uEnvR;uniform float uFrame,uTime;uniform vec4 uDeep;uniform vec3 uSkZ,uSkH,uSkK,uSkC;uniform vec4 uSkS,uSkM,uSkB;uniform sampler2D uPrev;uniform mat4 uPVPc,uVPc;uniform vec2 uRf;uniform vec3 uFar;uniform float uFarK;
 vec3 env(vec3 r,float ro){vec3 e=textureLod(uEnv,octE(r)*.5+.5,ro*6.).rgb;return e.r*uEnvK+e.g*uEnvS+e.b*uEnvR;}
 float n2(vec2 p){return texture(uNoise,p).x;}
-vec3 space(vec3 rd){float e=rd.z;vec3 c=mix(uSkH,uSkZ,pow(sat(e*1.15+.02),.55));vec2 p=rd.xz/max(rd.y,.15);p.x+=uCam.x*.0016;
+vec3 space(vec3 rd){float e=rd.z;vec3 c=mix(uSkH,uSkZ,pow(sat(e*1.15+.02),.45));vec2 p=rd.xz/max(rd.y,.15);p.x+=uCam.x*.0016;
  if(uSkS.x>0.){vec2 g=p*46.,i=floor(g),f=fract(g)-.5;float h=fract(sin(dot(i,vec2(12.9898,78.233)))*43758.5);vec2 o2=vec2(fract(h*91.7),fract(h*47.3))-.5;float tw=.6+.4*sin(uTime*(1.+h*3.)+h*50.);c+=vec3(.9,.95,1.)*step(.86,h)*smoothstep(.09,.0,length(f-o2*.7))*tw*uSkS.x*smoothstep(.0,.25,e);}
  if(uSkM.w>0.){vec2 d2=(p-uSkM.xy);float r=length(d2)/uSkM.z,cr=n2(d2/uSkM.z*.22+.3);c+=uSkC*uSkM.w*(smoothstep(1.,.96,r)*(.55+.75*smoothstep(.30,.62,cr))+.16/(r*r+.35)*smoothstep(6.,1.,r)*.5);}
  if(uSkS.y>0.){vec2 q=p*vec2(.16,.34)+vec2(uTime*uSkS.w,0.);float n=n2(q)*.55+n2(q*2.3+.3)*.3+n2(q*5.1+.7)*.15;float k=smoothstep(.62-uSkS.y*.42,.80-uSkS.y*.22,n);float u=n2(q+vec2(.02,.035));vec3 cl=mix(uSkK*.35,uSkK*1.25,smoothstep(-.12,.16,(n-u*.8)*.9-.02));c=mix(c,cl,k*smoothstep(-.02,.10,e)*.92);}
@@ -142,7 +142,7 @@ void main(){float d=texture(uD,uv).r;vec4 h=uIVP*vec4(vec3(uv,d)*2.-1.,1.);vec3 
  if(uRf.x>0.&&r<.42&&N.z>.7&&R.z>.01){float j=ign(gl_FragCoord.xy+5.588238*mod(uFrame,64.)),st=.22;vec3 q=P+N*.03;bool ok=false;vec2 su=vec2(0);q+=R*st*j;for(int i=0;i<22;i++){q+=R*st;st*=1.17;vec4 k=uVPc*vec4(q,1.);vec3 n3=k.xyz/k.w*.5+.5;if(any(lessThan(n3.xy,vec2(.002)))||any(greaterThan(n3.xy,vec2(.998))))break;float dd=texture(uD,n3.xy).r;vec4 hh=uIVP*vec4(vec3(n3.xy,dd)*2.-1.,1.);vec3 hp=hh.xyz/hh.w;float ex=length(q-uCam)-length(hp-uCam);if(ex>0.&&ex<st*1.6+.25&&dd<1.){ok=true;q=hp;su=n3.xy;break;}}
   if(ok){vec4 k=uPVPc*vec4(q,1.);vec2 u2=k.xy/k.w*.5+.5;if(all(greaterThan(u2,vec2(0)))&&all(lessThan(u2,vec2(1)))){vec2 ed=smoothstep(vec2(0),vec2(.08),u2)*smoothstep(vec2(1),vec2(.92),u2);ev=mix(ev,min(texture(uPrev,u2).rgb,vec3(6.)),ed.x*ed.y*uRf.x*smoothstep(.42,.12,r));}}}
  c+=ev*envB(f0,r,nv)*so*(1.+uRf.y*smoothstep(.4,.1,r)*step(.7,N.z));
- float fr=pow(max(1.-nv,0.),3.);c+=uRim*fr*(.12+hero*.95)*(.4+.6*occ)*(.35+.65*sat(N.y*.6+.5));c*=1.+hero*.22;c*=mix(vec3(1.),uDeep.rgb,smoothstep(-1.3,-uDeep.w,P.z));float fk=1.-exp(-max(P.y-9.,0.)*uFarK);c=mix(c+em,uFar,fk);em=vec3(0.);
+ float fr=pow(max(1.-nv,0.),3.);c+=uRim*fr*(.12+hero*.95)*(.4+.6*occ)*(.35+.65*sat(N.y*.6+.5));c*=1.+hero*.50;c*=mix(vec3(1.),uDeep.rgb,smoothstep(-1.3,-uDeep.w,P.z));float fk=1.-exp(-max(P.y-9.,0.)*uFarK);c=mix(c+em,uFar,fk);em=vec3(0.);
  o=vec4(c+em,1.);}`;
 
 export const PL_VS = `layout(location=0) in vec4 iP;layout(location=1) in vec4 iC;uniform mat4 uV;uniform vec2 uPr;flat out vec4 vP,vC;
