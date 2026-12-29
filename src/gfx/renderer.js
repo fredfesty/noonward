@@ -46,6 +46,8 @@ export class Renderer {
   // ---------------------------------------------------------------- resources
   loadMeshes(list, skins = null) {
     if (!skins) { const s = list.filter(m => this.skins && this.skins(m.name)); if (s.length) { this.loadMeshes(s, this.skins); list = list.filter(m => !s.includes(m)); } }
+    // how far the lower part of a model reaches from its own upright axis
+    this.wide = this.wide || {}; for (const m of list) { let q = 0; for (let i = 0; i < m.n; i++) { const z = m.bb[2] + m.pos[i * 3 + 2] * (m.bb[5] - m.bb[2]) / 65535; if (z < -.3 || z > 4) continue; const x = m.bb[0] + m.pos[i * 3] * (m.bb[3] - m.bb[0]) / 65535, y = m.bb[1] + m.pos[i * 3 + 1] * (m.bb[4] - m.bb[1]) / 65535; q = max(q, x * x + y * y); } this.wide[m.name] = Math.sqrt(q); }
     const chain = []; if (!skins) { list = list.slice(); for (const m of [...list]) if (!/^p_/.test(m.name)) { const L = simpler(m); L.forEach((q, i) => { q.name = m.name + '#' + (i + 1); list.push(q); }); if (L.length) chain.push([m.name, m.e, L.map(q => [q.name, q.e])]); } }
     let nv = 0, ni = 0; for (const m of list) { nv += m.n; ni += m.m; }
     const vb = new ArrayBuffer(nv * 20), u16 = new Uint16Array(vb), i16 = new Int16Array(vb), u8 = new Uint8Array(vb), ib = new Uint32Array(ni); let v0 = 0, i0 = 0;

@@ -37,6 +37,8 @@ node tools/build.mjs     # write index.html
 node tools/tape.mjs      # finish all six chapters by the rules (--late 20: with slow reactions)
 node tools/check.mjs     # every checkpoint is a fair place to start from, wild input breaks nothing
 node tools/replay.mjs garden /tmp/garden   # finish a chapter inside the real page, with pictures
+node tools/overlap.mjs   # Tamsin never gets inside anything solid, in recorded and in wild play
+node tools/touch.mjs     # no model in the page reaches into her on the way
 node tools/songs.mjs     # check the music
 ```
 

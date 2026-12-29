@@ -26,7 +26,7 @@ async function boot() {
   if (!caps.ok) return fail(caps.err); try { await Promise.all([300, 400, 600].map(w => document.fonts.load(`${w} 40px Josefin`))); } catch { } loadScreen(.05); await wait(); const ms = unpack(await inflate(document.getElementById('assets').textContent));
   // the card's own speed decides, not its name; a choice made by hand wins
   const own = Q.get('q') || store.get('gfx', null), hurt = store.get('hurt', 0), pick = ms => { G.ms = ms; const a = hurt ? 'low' : ms < 3.2 ? 'ultra' : ms < 6 ? 'high' : ms < 14 ? 'medium' : 'low'; G.auto = !QUALITY[own]; return G.q = QUALITY[own] ? own : a; };
-  R = new Renderer(); R.skins = n => skinOf(n); await R.init(ms, async p => { loadScreen(.1 + p * .7); await wait(); }, pick);
+  R = new Renderer(); if (TEST) window.MS = ms; R.skins = n => skinOf(n); await R.init(ms, async p => { loadScreen(.1 + p * .7); await wait(); }, pick);
   layout(); S = new Scene(R); A = new AudioSys(store, G.opt); await A.prepare(TEST, async p => { loadScreen(.8 + p * .2); await wait(); }); addEventListener('resize', layout); addEventListener('pointerdown', () => A.unlock()); addEventListener('keydown', () => A.unlock());
   document.addEventListener('visibilitychange', () => { if (document.hidden && G.state === 'play') pause(); A.sleep(document.hidden); }); canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); if (!TEST && G.q !== 'low') { store.set('hurt', 1); store.set('gfx', null); location.reload(); return; } fail('The graphics driver was reset.\nReload the page to carry on.'); }); toTitle(); window.__ready = true; if (!TEST) requestAnimationFrame(loop);
 }

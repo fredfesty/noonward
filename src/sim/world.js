@@ -5,7 +5,7 @@ import { clamp, lerp, sat, abs, min, max, hypot, sign, cos, sin, PI, approach, s
 import { CHAPTERS } from './chapters.js';
 
 export const DT = 1 / 60;
-const RUN = 8.2, SNEAK = 2.8, GRAV = 32, JUMP = 13.8, TALL = 2.9, LOW = 1.55, HW = 0.38, STEP = 0.62, REACH = 3.35, SPRING = 19.5;
+const RUN = 8.2, SNEAK = 2.8, GRAV = 32, JUMP = 13.8, TALL = 2.9, LOW = 1.55, HW = 0.55, FOOT = 0.27, STEP = 0.62, REACH = 3.35, SPRING = 19.5;
 export const BURN = 1.75, COOL = 0.8, BITE = 3.3; // seconds of full sun, seconds to cool down, seconds alone in the dark
 export const CAN = { r: 2.75, h: 3.0 }; // Pell's canopy: radius, height of the hub
 
@@ -37,7 +37,7 @@ export class World {
   *solids(skip) { for (const b of this.boxes) if (b.solid !== false) yield b; for (const m of this.s.m) if (m.solid !== false && !m.gone && m !== skip) yield m; for (const o of this.s.o) if (o.type === 'crate' && o !== skip) yield this.cr(o); }
   cr(o) { return { x0: o.x - o.w / 2, x1: o.x + o.w / 2, z0: o.z, z1: o.z + o.h, crate: o }; }
   // highest thing to stand on at x, no higher than z + up
-  floor(x, z, up = STEP, w = HW * .7, skip = null) {
+  floor(x, z, up = STEP, w = FOOT, skip = null) {
     let b = -1e9, ref = null; for (const q of [x - w, x, x + w]) { const g = this.gz(q); if (g <= z + up && g > b) b = g; }
     const c = this.gz(x); if (b < c && c <= z + up) b = c;
     for (const q of this.solids(skip)) if (x + w > q.x0 && x - w < q.x1 && q.z1 <= z + up && q.z1 > b) { b = q.z1; ref = q; }
@@ -45,9 +45,16 @@ export class World {
     return { z: b, ref };
   }
   // does a body fit here?
-  blocked(x, z, tall, skip = null) {
-    if (this.gz(x - HW) > z + STEP || this.gz(x + HW) > z + STEP || this.gz(x) > z + STEP) return this.G;
-    for (const q of this.solids(skip)) if (!q.oneway && x + HW > q.x0 && x - HW < q.x1 && z + STEP < q.z1 && z + tall > q.z0) return q; return null;
+  blocked(x, z, tall, skip = null, up = STEP) {
+    if (this.gz(x - HW) > z + up || this.gz(x + HW) > z + up || this.gz(x) > z + up) return this.G;
+    for (const q of this.solids(skip)) if (!q.oneway && x + HW > q.x0 && x - HW < q.x1 && z + up < q.z1 && z + tall > q.z0) return q; return null;
+  }
+  // the top of whatever stands in the way at x
+  topAt(x) { let t = max(this.gz(x - HW), this.gz(x), this.gz(x + HW)); const h = this.s.h; for (const q of this.solids()) if (x + HW > q.x0 && x - HW < q.x1 && q.z1 <= h.z + STEP && q.z1 > t) t = q.z1; return t; }
+  // nothing may stay inside her: whatever has moved into her pushes her out sideways
+  pushOut() {
+    const h = this.s.h; if (h.st !== 'ground' && h.st !== 'air') return; const tall = h.low ? LOW : TALL - .1;
+    for (const q of this.solids()) { if (q.oneway || h.z + STEP >= q.z1 || h.z + tall <= q.z0) continue; const l = h.x + HW - q.x0, r = q.x1 - (h.x - HW); if (l <= .02 || r <= .02) continue; const d = l < r ? -min(l, .12) : min(r, .12), n = h.x + d; if (!this.blocked(n, h.z, tall, q)) { h.x = n; if (h.vx * d < 0) h.vx = 0; } }
   }
   // ---------------------------------------------------------------- light
   rays() { // everything that throws shade, as line pieces
@@ -77,7 +84,7 @@ export class World {
     const s = this.s, h = s.h, L = this.L; this.t += DT; s.clock += DT; if (this.film || this.done) return;
     if (this.dead) { this.dead.t += DT; if (this.dead.t > (this.dead.k === 'burn' ? 1.35 : 1.2)) this.restore(); return; }
     // machines
-    for (const m of s.m) { const ox = m.x0, oz = m.z1; if (m.auto) { const u = ((s.clock + (m.ph || 0)) % m.auto) / m.auto, d = m.duty || .5, r = m.ramp || .12; m.k = u < d ? sat(u / r) : 1 - sat((u - d) / r); } else { const w = m.on ? 1 : 0; if (m.k !== w) { m.k = approach(m.k, w, DT * (m.on ? m.spd || 1 : m.back || m.spd || 1)); if (m.k === w) this.say('stop', { x: m.x0, z: m.z0, id: m.id }); } } this.place(m); m.dx = m.x0 - ox; m.dz = m.z1 - oz; }
+    for (const m of s.m) { const ox = m.x0, oz = m.z1, k0 = m.k; if (m.auto) { const u = ((s.clock + (m.ph || 0)) % m.auto) / m.auto, d = m.duty || .5, r = m.ramp || .12; m.k = u < d ? sat(u / r) : 1 - sat((u - d) / r); } else { const w = m.on ? 1 : 0; if (m.k !== w) { m.k = approach(m.k, w, DT * (m.on ? m.spd || 1 : m.back || m.spd || 1)); if (m.k === w) this.say('stop', { x: m.x0, z: m.z0, id: m.id }); } } this.place(m); if (m.solid !== false && !m.gone && h.x + FOOT > m.x0 && h.x - FOOT < m.x1 && h.z + STEP < m.z1 && h.z + TALL > m.z0 && m.z1 < oz && !m.auto) { m.k = k0; this.place(m); } m.dx = m.x0 - ox; m.dz = m.z1 - oz; }
     if (s.veil !== null) { const v = L.veil; if (h.st === 'ground') s.zr = approach(s.zr, h.z, DT * 6); if (h.x > v.go || s.flags.veil) { s.flags.veil = 1; s.edge += (v.v + clamp((h.x - s.edge - 10) * .35, 0, 1.6)) * DT; } this.veilAt(); }
     this.rays(); this.crates(); this.beam = this.beams(); this.hero(I); if (this.dead) return; this.pell(I); this.things(); this.heat();
     for (const t of L.triggers || []) if (!s.fired[t.id] && h.x > t.x && (t.x1 === undefined || h.x < t.x1) && (t.z === undefined || h.z > t.z) && (t.z1 === undefined || h.z < t.z1) && (!t.ground || h.st === 'ground') && (!t.if || t.if(this, s))) { s.fired[t.id] = 1; t.run(this, s); if (this.film) return; }
@@ -106,25 +113,30 @@ export class World {
         // things to use
         for (const o of s.o) if (o.use && !o.used && abs(o.x - h.x) < (o.ur || (o.type === 'mirror' ? 1.8 : 1.4)) && abs((o.uz ?? o.z) - h.z) < 1.6) { h.useful = o; if (I.A) { to('use', { u: o.i, vx: 0, face: sign(o.x - h.x) || h.face }); this.say('use', { x: o.x, z: o.z, k: o.type }); } }
         break; }
-      case 'use': { const o = s.o[h.u]; if (h.t > .32 && !h.did) { h.did = 1; this.operate(o); } if (h.t > .6) { h.did = 0; to('ground'); } break; }
+      case 'use': { const o = s.o[h.u], f = this.floor(h.x, h.z, STEP); if (f.z > h.z - .5) { h.z = f.z; h.fall = h.z; if (f.ref && f.ref.dx) h.x += f.ref.dx; } if (h.t > .32 && !h.did) { h.did = 1; this.operate(o); } if (h.t > .6) { h.did = 0; to('ground'); } break; }
       case 'air': {
-        h.vx = approach(h.vx, ix * RUN, DT * (ix ? 34 : 9)); if (ix) h.face = ix; h.vz = max(h.vz - GRAV * DT * (h.vz > 0 && !I.j && h.jumped ? 1.75 : 1), -30); this.moveX(h, TALL - .5); let nz = h.z + h.vz * DT; h.fall = max(h.fall, h.z);
+        h.vx = approach(h.vx, ix * RUN, DT * (ix ? 34 : 9)); if (ix) h.face = ix; h.vz = max(h.vz - GRAV * DT * (h.vz > 0 && !I.j && h.jumped ? 1.75 : 1), -30); this.moveX(h, TALL - .15); let nz = h.z + h.vz * DT; h.fall = max(h.fall, h.z);
         if (h.vz > 0) { const b = this.blocked(h.x, nz, TALL); if (b && b.z0 !== undefined && b.z0 > h.z + 1.2) { h.vz = 0; nz = h.z; } }
         const p = s.p; if (h.vz < 0 && p.on && p.k > .8 && p.st === 'open' && abs(h.x - p.x) < 2.3) { const T = p.z + CAN.h - (h.x - p.x) * (this.sx / this.sz) * .6 + .1; if (h.z >= T - .3 && nz <= T) { h.vz = SPRING; h.fall = h.z; h.jumped = false; p.dip = 1; this.say('spring', { x: p.x, z: T }); h.z = T; break; } }
-        const f = this.floor(h.x, max(h.z, nz), .02); if (h.vz <= 0 && nz <= f.z) { const drop = h.fall - f.z; h.z = f.z; h.jumped = false; to('ground', { vz: 0 }); this.say('land', { x: h.x, z: h.z, k: drop }); if (drop > 12) this.kill('fall'); else if (drop > 6.5) { h.land = .4; h.vx *= .3; } if (f.ref && f.ref.type === 'bloom') f.ref.dip = 1; break; }
+        const f = this.floor(h.x, max(h.z, nz), .12); if (h.vz <= 0 && nz <= f.z) { const drop = h.fall - f.z; h.z = f.z; h.jumped = false; to('ground', { vz: 0 }); this.say('land', { x: h.x, z: h.z, k: drop }); if (drop > 12) this.kill('fall'); else if (drop > 6.5) { h.land = .4; h.vx *= .3; } if (f.ref && f.ref.type === 'bloom') f.ref.dip = 1; break; }
         h.z = nz; if (h.z < (this.L.pit ?? -30)) { this.kill('pit'); break; }
         for (const c of this.L.climbs || []) if (I.y > .5 && abs(h.x - c.x) < .6 && h.z < c.z1 - 1 && h.z > c.z0 - 1) { to('climb', { x: c.x, vx: 0, vz: 0, c }); return; }
-        const d = ix || (abs(h.vx) > 1 ? sign(h.vx) : 0); if (d && h.vz < 7 && h.t > .06) { const e = this.ledge(h, d); if (e) { to('hang', { x: e.x - d * .42, z: e.z - 2.75, vx: 0, vz: 0, face: d, ex: e.x, ez: e.z, id: e.id }); this.say('grab', { x: e.x, z: e.z }); } }
+        const d = ix || (abs(h.vx) > 1 ? sign(h.vx) : 0); if (d && h.vz < 7 && h.t > .06) { const e = this.ledge(h, d); if (e && e.z - 2.75 < this.floor(e.x - d * .52, h.z, .1).z - .1) { h.x = e.x - d * .52; to('pull', { px: h.x, pz: h.z, ex: e.x, ez: e.z, face: d, vx: 0, vz: 0 }); this.say('grab', { x: e.x, z: e.z }); } else if (e) { to('hang', { x: e.x - d * .52, z: e.z - 2.75, vx: 0, vz: 0, face: d, ex: e.x, ez: e.z, id: e.id }); this.say('grab', { x: e.x, z: e.z }); } }
         break; }
       case 'hang': { const m = h.id && this.get(h.id); if (m) { h.z += m.dz || 0; h.x += m.dx || 0; h.ez += m.dz || 0; h.ex += m.dx || 0; } if (I.y < -.5 || (ix && ix !== h.face && h.t > .15)) { to('air', { vz: 0, fall: h.z, t: -.25 }); break; } if (h.t > .12 && (h.buf > 0 || I.y > .5 || ix === h.face)) { h.buf = 0; to('pull', { px: h.x, pz: h.z }); this.say('pull', { x: h.x, z: h.z }); } break; }
-      case 'pull': { const u = min(1, h.t / .52); h.z = lerp(h.pz, h.ez, smooth(0, .75, u)); h.x = lerp(h.px, h.ex + h.face * .5, smooth(.45, 1, u)); if (u >= 1) { h.z = h.ez; h.fall = h.z; h.low = !!this.blocked(h.x, h.z, TALL); to('ground', { vz: 0, vx: h.face * 2 }); } break; }
+      case 'pull': { const u = min(1, h.t / .52); h.z = lerp(h.pz, h.ez, smooth(0, .70, u)); h.x = lerp(h.px, h.ex + h.face * .5, smooth(.56, 1, u)); if (u >= 1) { h.z = h.ez; h.fall = h.z; h.low = !!this.blocked(h.x, h.z, TALL); to('ground', { vz: 0, vx: h.face * 2 }); } break; }
       case 'climb': { const c = h.c; h.vz = (I.y > .4 ? 1 : I.y < -.4 ? -1 : 0) * 4.6; h.z += h.vz * DT; h.fall = h.z; if (h.buf > 0 && ix) { h.buf = 0; to('air', { vz: 8, vx: ix * 6, jumped: false, face: ix }); break; } if (h.z >= c.z1 - .1) { h.z = c.z1; to('ground', { x: c.x + (c.off || 0), vz: 0 }); } const f = this.floor(h.x, h.z + .1, .1); if (I.y < 0 && h.z <= f.z + .05) { h.z = f.z; to('ground', { vz: 0 }); } break; }
       case 'glide': { const g = this.L.glide; h.vx = approach(h.vx, g.v, DT * 6); h.vz = approach(h.vz, I.y > .3 || I.j ? 5.2 : I.y < -.3 ? -9 : -1.6, DT * 22); h.x += h.vx * DT; h.z += h.vz * DT; h.z = min(h.z, g.top); h.face = 1; h.fall = h.z; s.p.x = h.x; s.p.z = h.z + 1.2; if (this.blocked(h.x + .4, h.z + .4, TALL + 1.4) || this.blocked(h.x + .4, h.z, 1.2)) { this.kill('crash'); break; } if (h.z < (this.L.pit ?? -30)) this.kill('pit'); if (h.x > g.to) { s.p.st = 'follow'; s.p.z = h.z; to('air', { vz: -1 }); } break; }
       case 'film': break;
     }
-    if (h.z < (this.L.pit ?? -30) && !this.dead) this.kill('pit');
+    this.pushOut(); if (h.z < (this.L.pit ?? -30) && !this.dead) this.kill('pit');
   }
-  moveX(h, tall) { const nx = h.x + h.vx * DT; const b = this.blocked(nx, h.z, tall); if (!b) { h.x = nx; return; } h.vx = 0; }
+  moveX(h, tall) {
+    const nx = h.x + h.vx * DT, air = h.st === 'air'; if (!this.blocked(nx, h.z, tall, null, air ? .06 : STEP)) { h.x = nx; return; }
+    if (air && !this.blocked(nx, h.z, tall)) { // the feet are just below an edge: step onto it on the way down, wait for them to clear it on the way up
+      if (h.vz > 1) return; const t = this.topAt(nx); if (t > h.z && t <= h.z + STEP && !this.blocked(nx, t, LOW)) { h.x = nx; h.z = t; return; } }
+    h.vx = 0;
+  }
   // an edge the hands can reach
   ledge(h, d) {
     let best = null; const see = (x, z, id) => { const r = z - h.z; if (r > 1.5 && r < REACH && (!best || z < best.z)) { if (!this.blocked(x + d * .55, z + .02, LOW)) best = { x, z, id }; } };
