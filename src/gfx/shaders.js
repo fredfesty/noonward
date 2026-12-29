@@ -111,7 +111,7 @@ void main(){float d=texture(uD,uv).r;vec4 h=uIVP*vec4(vec3(uv,min(d,.99995))*2.-
  const int N=STEPS;float ds=(L-t0)/float(N),j=ign(gl_FragCoord.xy+5.588238*mod(uFrame,64.)),T=1.;vec3 S=vec3(0);
  for(int i=0;i<N;i++){vec3 p=uCam+D*(t0+(float(i)+j)*ds);float z=(p.z-uFog.y)/uFog.z;float r=uFog.x*exp(-max(z,-2.2));vec2 w=uWind*uTime;float n=texture(uNoise,p.xy*.021+w*.02+p.z*.017).x,n2=texture(uNoise,p.xy*.058-w*.031-p.z*.041).y;r*=mix(1.,clamp((n*.62+n2*.42-.34)*4.2,0.,2.6),uFog.w);
   float s=shad1(p),a=1.-exp(-r*ds);if(uSea.y>0.){float q=textureLod(uCau,(p.xy-uL.xy/uL.z*p.z)*uSea.z*.30,3.2).r;s*=mix(1.,clamp(q*q*1.5-.12,0.,3.),uSea.y);}
-  if(uSpC.a>0.){vec3 v=p-uSpP.xyz;float l=length(v),k=smoothstep(uSpD.w,uSpD.w+(1.-uSpD.w)*.75,dot(v/l,uSpD.xyz));S+=T*uSpC.rgb*uSpC.a*k*k*pow(sat(1.-l/uSpP.w),1.5)/(1.+l*.22)*(.35+n*1.1)*ds;}S+=T*a*(uFogA+uFogK*s);T*=1.-a;if(T<.01)break;}
+  if(uSpC.a>0.){vec3 v=p-uSpP.xyz;float l=length(v),k=smoothstep(uSpD.w,uSpD.w+(1.-uSpD.w)*.75,dot(v/l,uSpD.xyz));S+=T*uSpC.rgb*uSpC.a*k*k*pow(sat(1.-l/uSpP.w),1.5)/(1.+l*.22)*(.35+n*1.1)*ds;}S+=T*a*(uFogA+uFogK*s*smoothstep(-15.,-5.,p.y));T*=1.-a;if(T<.01)break;}
  o=vec4(S,T);}`;
 
 export const BRDF = `
