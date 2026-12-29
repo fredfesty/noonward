@@ -993,6 +993,7 @@ function land(m, G, o) {
   for (const s of X) {
     const { a, b, n, v } = s, up = b[1] > a[1], P = (i, j) => { const t = i / (n - 1), y = R[j]; if (!v) { const x = lerp(a[0], b[0], t); return [x, y, Z(x, lerp(a[1], b[1], t), y)]; } const za = Z(a[0], a[1], y), zb = Z(b[0], b[1], y), z = lerp(za, zb, t), k = sin(t * PI) ** .5 * (.10 + .9 * smooth(1.2, 8, y)); return [lerp(a[0], b[0], t) + fb(z * .45 + a[0], y * .4) * k * .55 + (up ? -1 : 1) * abs(fb(z * .9, y * .8 + a[0])) * k * .22, y, z]; };
     if (v) m.grid(n, R.length, P, o.wallc || o.cut, o.wall ?? K.STRATA, { uv: (i, j) => [R[j], P(i, 0)[2]], x: (i, j) => max(0, max(a[1], b[1]) - P(i, j)[2]) * .55, pm: o.wpm }); else m.grid(n, R.length, P, o.col, a[1] < -20 ? K.STRATA : o.top, { pm: o.pm, x: () => a[1] < -20 ? 14 : 0 });
+    if (v) { const zt = max(P(0, 0)[2], P(n - 1, 0)[2]) - .06, zl = min(a[1], b[1]), x0 = min(a[0], b[0]) - .04, x1 = max(a[0], b[0]) + .04, q = [0, .5, 1, ...DOWN.slice(1)], zz = j => j < 3 ? lerp(zt, zl - .05, j / 2) : zl - .05 - DOWN[j - 2]; m.grid(2, q.length, (i, j) => [i ? x1 : x0, FRONT + .06 - max(0, zt - zz(j)) * .01, zz(j)], o.cut, K.STRATA, { flip: true, uv: (i, j) => [i ? x1 : x0, zz(j)], x: (i, j) => max(0, zt - zz(j)) }); }
     if (!v) m.grid(n, DOWN.length, (i, j) => { const q = P(i, 0), d = DOWN[j]; return [q[0], FRONT - .06 * min(j, 1) - d * .05 - (j > 0 ? abs(fb(q[0] * .5, (q[2] - d) * .55)) * .55 * min(1, d) : 0), q[2] - d]; }, o.cut, K.STRATA, { flip: true, uv: (i, j) => [P(i, 0)[0], -DOWN[j]], x: (i, j) => DOWN[j] });
   }
   return { gz, Z };
@@ -1024,14 +1025,14 @@ place('ribs', L => {
   scatter(P, r, -18, 250, 120, 2.6, 36, [['rock1', 2, .5, 1.5, RK], ['rock3', 2, .5, 1.4, RK], ['tuft', 4, .7, 1.6, [.42, .27, .12]], ['spinebone', 1.4, .35, .8]]);
   // the skeleton: rows of ribs further back, following the ones that give shade
   for (let i = 0; i < 20; i++) { const x = 20 + i * 7.4; P.put('rib', x + r.range(-1, 1), r.range(8, 11), P.Z(x, 0, 9) - .6, 1.15, 0, null, 1.15, r.range(.8, 1.25), 0, r.range(-.12, .05)); if (i % 2) P.put('rib', x + 3, r.range(17, 22), P.Z(x, 0, 19) - 1, 1.5, PI, null, 1.5, r.range(1.2, 1.7), 0, r.range(-.15, .05)); if (i % 3 === 0) P.put('spinebone', x + 2, 13.5, P.Z(x, 0, 13.5) + .3, 1.7, r.range(-.3, .3)); } P.put('skull', 186, 12, P.Z(186, 0, 12) - .9, 1.35, -.5); P.put('skull', 74, 26, 1, 2.2, -2.5, null, 2.2, 2.2, .1); P.put('cart', 163.4, 3.9, .1, 1.1, .4); P.put('junk', 158.6, 3.6, .1, .9, .5);
-  for (let i = 0; i < 22; i++) P.put(i % 3 ? 'butte' : 'pillar2', -50 + i * 16 + r.range(-7, 7), r.range(70, 170), 2, r.range(1, 3), r() * TAU, { tint: RK }, undefined, r.range(.8, 2.2)); P.near(r, -14, 250, 19, [['rock2', 1.5, 2.8], ['tuft', 2.4, 3.8], ['rib', .5, .75, [.10, .08, .07], 1]]);
+  for (let i = 0; i < 22; i++) P.put(i % 3 ? 'butte' : 'pillar2', -50 + i * 16 + r.range(-7, 7), r.range(70, 170), 2, r.range(1, 3), r() * TAU, { tint: RK }, undefined, r.range(.8, 2.2)); P.near(r, -14, 250, 19, [['rock2', 1.5, 2.8], ['tuft', 2.4, 3.8], ['rib', .5, .7, [.10, .08, .07], -1.6]]);
   P.E = light(30, { key: [11.5, 8.4, 4.9], fogA: [.07, .08, .13], fogK: [2.8, 1.8, .85], skZ: [.075, .085, .30], skH: [1.30, .60, .34], far3: [.70, .36, .30], fog: [.0040, 0, 8, .6], sky: [.26, .40, .74], skM: [.35, .36, .06, .4] }); P.dust = [1, .74, .42]; P.cam = { d: 30, h: 5.8 }; return P;
 });
 // ---------------------------------------------------------------- 3. the garden that lives by night
 place('garden', L => {
   const P = new Place('garden', L), r = makeRng(37), RK = [.11, .13, .19]; P.land({ top: K.LOAM, col: [.055, .125, .115], cut: [.13, .12, .16], wallc: [.13, .13, .17], pm: 1.4, amp: 1.3, rise: .06, farz: 6, far: 8 });
   scatter(P, r, -28, 248, 300, 2.3, 24, [['fern', 6, .8, 2.0], ['shroom', 3, .7, 1.7], ['rock1', 1.4, .5, 1.4, RK], ['tuft', 3, .8, 1.5, [.10, .22, .16]]], { pow: 1.8 }); for (let i = 0; i < 46; i++) { const x = -30 + i * 6.3 + r.range(-2, 2), y = r.range(9, 46); if (P.gz(x) < -14 && y < 20) continue; P.put(i % 3 ? 'stem' : 'trunk', x, y, P.Z(x, P.gz(x), y) - .5, r.range(.9, 1.5), r() * TAU, null, undefined, r.range(.9, 1.7)); }
-  for (const x of [30, 41, 88, 92, 108, 127, 146, 158, 174, 184, 197, 212]) P.put('vine', x + r.range(-1, 1), r.range(5, 9), 38, 1.1, r() * TAU); P.near(r, -26, 248, 12, [['fernk', 2.2, 3.4, [.008, .03, .035], -.3], ['fernk', 2.6, 3.8, [.02, .012, .04], -.4]]); for (let i = 0; i < 16; i++) P.put('butte', -50 + i * 22, r.range(80, 150), 0, r.range(1.5, 3.4), r() * TAU, { tint: [.20, .20, .30] }, undefined, r.range(1.5, 3));
+  for (const x of [30, 41, 88, 92, 108, 127, 146, 158, 174, 184, 197, 212]) P.put('vine', x + r.range(-1, 1), r.range(5, 9), 38, 1.1, r() * TAU); P.near(r, -26, 248, 12, [['fernk', 2.2, 3.4, [.008, .03, .035], -1.2], ['fernk', 2.6, 3.8, [.02, .012, .04], -1.4]]); for (let i = 0; i < 16; i++) P.put('butte', -50 + i * 22, r.range(80, 150), 0, r.range(1.5, 3.4), r() * TAU, { tint: [.20, .20, .30] }, undefined, r.range(1.5, 3));
   P.E = light(48, { key: [9.5, 7.9, 4.4], sky: [.085, .19, .40], gnd: [.045, .085, .10], fill: [.04, .10, .17], rim: [.3, .75, .9], envS: [.12, .20, .36], fogA: [.008, .030, .060], fogK: [1.5, 1.5, .85], fog: [.0050, 2, 9, .5], exp: .80, skZ: [.006, .010, .040], skH: [.050, .15, .19], far3: [.026, .085, .130], farK: .030, skM: [-.2, .42, .09, .5], bloom: .2 }); P.glows = P.st.filter(q => q.n === 'shroom' && q.M[7] < 9).filter((q, i) => i % 2 === 0).map((q, i) => [q.x, q.M[7] - .6, q.M[11] + 1.0, ...(i % 3 ? [2.6, 11, 8.5] : [8.5, 3, 12]), 4.2]); P.dust = [.5, 1, .75]; P.cam = { d: 30, h: 6 }; P.dim = 9; return P;
 });
 // ---------------------------------------------------------------- 4. what is left of the water
@@ -1051,7 +1052,7 @@ place('glass', L => {
   const P = new Place('glass', L), r = makeRng(53), GR = [.075, .095, .10], RK = [.20, .13, .12]; P.land({ top: K.FUSED, col: GR, cut: [.20, .12, .11], wallc: [.22, .135, .12], pm: .7, amp: .8, rise: .03, farz: 2, far: 5 }); const m = P.m, ok = (x, y) => !(x > 176 && x < 330), G1 = [.10, .30, .26], G2 = [.34, .16, .06];
   for (const b of L.boxes) if (b.k === 'deck') { m.slab(b.x0, -1.5, b.z0 + .02, b.x1, 5, b.z1, [.19, .17, .17], K.HULL, { top: K.PLATE, topc: [.22, .20, .19] }); for (let x = b.x0 + 2; x < b.x1; x += 6) P.put('girder', x + 1, -1.2, b.z0 - 1.2, 1); }
   for (const [x, y, s] of [[22, 11, 1.5], [56, 13, 1.8], [84, 14, 1.6], [126, 12, 1.5], [152, 15, 1.9]]) P.put('chimney', x, y, P.Z(x, P.gz(x), y) - .5, s, 0, null, s, s * 1.15); scatter(P, r, -28, 175, 120, 2.6, 36, [['shard', 4, .5, 1.3, G1], ['shard', 2, .5, 1.1, G2], ['rock1', 2, .5, 1.3, RK], ['junk', .8, .6, .9]]); scatter(P, r, 331, 398, 50, 2.6, 36, [['shard', 4, .6, 1.8, G1], ['rock2', 2, .7, 2, RK]]);
-  for (let i = 0; i < 60; i++) { const x = -40 + i * 7.6 + r.range(-3, 3), y = r.range(ok(x) ? 40 : 14, 130); P.put('spire', x, y, x > 170 && x < 335 ? -48 : -6, r.range(.6, 1.5), r() * TAU, { tint: r() < .2 ? G2 : G1.map(c => c * r.range(.6, 1.2)) }, undefined, r.range(.7, 1.9)); } P.near(r, -26, 172, 18, [['shard', 1.6, 2.8, [.05, .09, .09]], ['rock2', 1.4, 2.4]]);
+  for (let i = 0; i < 60; i++) { const x = -40 + i * 7.6 + r.range(-3, 3), y = r.range(ok(x) ? 40 : 14, 130); P.put('spire', x, y, x > 170 && x < 335 ? -48 : -6, r.range(.6, 1.5), r() * TAU, { tint: r() < .2 ? G2 : G1.map(c => c * r.range(.6, 1.2)) }, undefined, r.range(.7, 1.9)); } for (let i = 0; i < 46; i++) { const y = 19 + 80 * r() ** 1.5, k = r.range(1.0, 1.7) * (1 + y * .008); P.put('spire', 172 + i * 3.7 + r.range(-3, 3), y, -46, k, r() * TAU, { tint: r() < .18 ? [.42, .20, .07] : [.10, .34, .30].map(c => c * r.range(.6, 1.3)) }, undefined, r.range(.7, 1.75) + y * .008); } P.near(r, -26, 172, 18, [['shard', 1.5, 2.3, [.03, .055, .06], -1.6], ['rock2', 1.4, 2.4]]);
   P.lamps = [[24, 9, 5], [56, 10, 5], [86, 10, 14], [126, 9, 8], [152, 11, 9]]; P.E = light(64, { key: [11, 8, 5], sky: [.36, .34, .56], gnd: [.42, .20, .12], fill: [.20, .11, .10], rim: [.75, .5, .45], fogA: [.08, .045, .08], fogK: [2.6, 1.5, .72], fog: [.0042, 0, 11, .6], skZ: [.075, .022, .085], skH: [1.30, .42, .13], far3: [.46, .17, .17], skM: [.1, .34, .12, .45], envK: [4, 3.2, 2], envS: [.55, .5, .8], envR: [1.2, .5, .2] }); P.dust = [1, .6, .3]; P.cam = { d: 31, h: 5.8 }; return P;
 });
 // ---------------------------------------------------------------- 6. the city, with the sun straight above it
@@ -1198,30 +1199,30 @@ const CHAPTERS = {
     movers: [{ id: 'leaf', a: [44, 22.5, 60, 22.9], b: [80, 22.5, 96, 22.9], auto: 20, duty: .5, ramp: .42, solid: false, look: 'leaf' }],
     things: [{ type: 'bloom', x: 50, z: 8.6, w: 1.5 }, { type: 'bloom', x: 56, z: 9.4, w: 1.5 }, { type: 'bloom', x: 62, z: 8.8, w: 1.5 }, { type: 'bloom', x: 68, z: 9.6, w: 1.5 }, { type: 'bloom', x: 74, z: 8.8, w: 1.5 }, { type: 'bloom', x: 79.5, z: 9.2, w: 1.5 },
       { type: 'gleaner', id: 'g1', x: 136, x0: 116, x1: 144, z: 5, face: -1, st: 'walk', spd: 3.0 }, { type: 'pod', id: 'pod', x: 160, z: 12.5 }, { type: 'gleaner', id: 'g2', x: 162, x0: 157.5, x1: 163.5, z: 5, face: 1, st: 'walk', spd: 1.7, pause: 1.6, R: 11 }, lever(150.6, 5, ['pod'], { once: true, look: 'cord' })],
-    cps: [{ x: 8 }, { x: 40, z: 8 }, { x: 88, z: 8 }, { x: 149, z: 4 }, { x: 180, z: 12 }],
+    cps: [{ x: 8 }, { x: 40, z: 8 }, { x: 89.5, z: 8 }, { x: 149, z: 4 }, { x: 182, z: 12 }],
     triggers: [{ id: 'g1look', x: 104, run: W => W.say('film', { k: 'harvest' }) }],
   }),
   // under the ground the light is the friend
   cistern: () => ({
-    sun: 80, start: [4, 0], pit: -24, mites: true, end: 999, pell: { on: false },
+    sun: 80, start: [7, 0], pit: -24, mites: true, end: 999, pell: { on: false },
     ground: [[-20, 0], [24, 0], [24.1, 3.6], [30, 3.6], [30.1, 0], [122, 0], [122.1, -26], [127, -26], [127.1, 0], [145, 0], [145.1, 3.8], [172, 3.8], [230, 3.8]],
     boxes: [B(-26, 0, -3, 30, 'wall'), B(-26, 17, 4.6, 18.4, 'roof'), B(8.4, 17, 20.7, 18.4, 'roof'), B(22.2, 17, 38.1, 18.4, 'roof'), B(39.8, 17, 85.4, 18.4, 'roof'), B(87.2, 17, 101, 18.4, 'roof'), B(102.6, 17, 119.9, 18.4, 'roof'), B(121.6, 17, 134.9, 18.4, 'roof'), B(137, 17, 152.5, 18.4, 'roof'), B(154.6, 17, 167.9, 18.4, 'roof'), B(170, 17, 176.9, 18.4, 'roof'), B(180.6, 0, 200, 30, 'wall'), B(115, 6.2, 116.6, 17, 'wall')],
     movers: [{ id: 'gate', a: [115.2, 0, 116.4, 6.4], b: [115.2, 5.9, 116.4, 12], spd: .7, look: 'gate' }, { id: 's1', a: [134.7, 16.4, 137.2, 16.9], b: [137.2, 16.4, 139.7, 16.9], auto: 5.2, duty: .55, ph: 0, ramp: .1, solid: false, look: 'shutter' }, { id: 's2', a: [152.3, 16.4, 154.8, 16.9], b: [154.8, 16.4, 157.3, 16.9], auto: 5.2, duty: .55, ph: 2.6, ramp: .1, solid: false, look: 'shutter' }, { id: 's3', a: [167.7, 16.4, 170.2, 16.9], b: [170.2, 16.4, 172.7, 16.9], auto: 5.2, duty: .55, ph: 0, ramp: .1, solid: false, look: 'shutter' }],
     things: [{ type: 'mirror', id: 'm1', x: 36.8, z: 5.6, uz: 0, use: 1, a: 125, as: [125, 48, 0], n: 0, look: 'mirror' }, { type: 'mirror', id: 'm2', x: 84.2, z: 5.6, uz: 0, use: 1, a: 130, as: [130, 0, 15.3], n: 0 }, { type: 'mirror', id: 'm3', x: 97, z: 9.1, uz: 0, use: 1, a: 180, as: [180, 60, 0], n: 0 }, { type: 'lens', id: 'l1', x: 114.4, z: 9.1, to: ['gate'], r: .8 }],
     climbs: [{ x: 178.4, z0: 3.8, z1: 31, off: 2.6 }], glow: [[4, 2, 5], [118, 1.5, 3.5], [178.4, 6, 6]],
-    cps: [{ x: 34 }, { x: 81 }, { x: 118.4, prep: W => { const g = W.get('gate'); g.on = true; g.k = 1; } }, { x: 148.6, z: 3 }],
+    cps: [{ x: 34 }, { x: 81 }, { x: 119.4, prep: W => { const g = W.get('gate'); g.on = true; g.k = 1; } }, { x: 148.6, z: 3 }],
     triggers: [{ id: 'up', x: 177, z: 22, late: 1, run: W => W.say('film', { k: 'again' }) }],
   }),
   // where the harvesters melt what the sun has turned to glass
   glass: () => ({
     sun: 64, start: [4, 0], pit: -46, end: 372, pell: { on: true }, glide: { v: 10.5, to: 326, top: 24 },
     ground: [[-30, 0], [74, 0], [74.1, 10], [118, 10], [118.1, 4], [143.2, 4], [143.3, 1.2], [146.3, 1.2], [146.4, 4], [160, 4], [168, 6], [176, 6], [176.1, -60], [330, -60], [330.1, -6], [400, -6]],
-    boxes: [S(12, 13, 'chimney', 0, 3), B(19, 0, 20.6, 3.6, 'brick', { solid: false }), B(27, 0, 28.6, 3.6, 'brick', { solid: false }), B(35, 0, 36.6, 3.6, 'brick', { solid: false }), B(43.5, 9, 72, 10.2, 'deck', { nograb: 1 }), B(77, 17, 110, 18, 'deck', { nograb: 1 }), B(83, 10, 84.4, 13.6, 'brick', { solid: false }), S(117, 7, 'chimney', 10, 2), S(134.8, 8, 'chimney', 4, 2), B(147.6, 9, 162, 10, 'deck', { nograb: 1 }), S(175, 9, 'chimney', 6, 2),
-      B(205, -60, 209, -2, 'spire'), B(226, 8, 230, 60, 'spire'), B(226, -60, 230, -12, 'spire'), B(249, -60, 253, 1, 'spire'), B(270, 2, 274, 60, 'spire'), B(270, -60, 274, -19, 'spire'), B(291, -60, 295, -6, 'spire'), B(309, 9, 313, 60, 'spire'), S(341, 12, 'arch', -6, 3), S(372, 14, 'arch', -6, 4)],
+    boxes: [S(12, 13, 'chimney', 0, 3), B(19, 0, 20.6, 3.6, 'brick', { solid: false }), B(27, 0, 28.6, 3.6, 'brick', { solid: false }), B(35, 0, 36.6, 3.6, 'brick', { solid: false }), B(43.5, 9, 72, 10.2, 'deck', { nograb: 1 }), B(74.6, 17, 110, 18, 'deck', { nograb: 1 }), B(83, 10, 84.4, 13.6, 'brick', { solid: false }), S(117, 7, 'chimney', 10, 2), S(134.8, 8, 'chimney', 4, 2), B(147.6, 9, 162, 10, 'deck', { nograb: 1 }), S(175, 9, 'chimney', 6, 2),
+      B(205, -60, 209, -2, 'spire'), B(226, 8, 230, 60, 'spire'), B(226, -60, 230, -12, 'spire'), B(249, -60, 253, 1, 'spire'), B(270, 2, 274, 60, 'spire'), B(270, -60, 274, -19, 'spire'), B(291, -60, 295, -6, 'spire'), B(309, 9, 313, 60, 'spire'), S(341, 12, 'arch', -6, 3), S(357, 11, 'arch', -6, 2.4), S(372, 14, 'arch', -6, 4)],
     movers: [{ id: 'lift', a: [69.6, -.4, 73.6, .1], b: [69.6, 9.6, 73.6, 10.1], spd: .32, look: 'lift' }, { id: 'vines', a: [152, 4, 153.2, 9], look: 'web', shade: false }],
     things: [{ type: 'mirror', id: 'sw1', x: 40.5, z: 14, a: -150, always: 1, sweep: [-158, -96, 5.4], look: 'lamp' }, { type: 'press', x: 50, z: 0, w: 2.6, up: 6, T: 2.6, ph: 0 }, { type: 'press', x: 57, z: 0, w: 2.6, up: 6, T: 2.6, ph: 1.3 }, { type: 'press', x: 64, z: 0, w: 2.6, up: 6, T: 2.6, ph: .5 }, lever(66.9, 0, ['lift'], { look: 'winch', set: false }), lever(71.6, 0, ['lift'], { look: 'winch', ride: 'lift', set: true }), { type: 'gleaner', id: 'g3', x: 100, x0: 88, x1: 106, z: 10, face: -1, st: 'walk', spd: 3.2, pause: 1.2 }, { type: 'pod', id: 'pod2', x: 97, z: 16, look: 'crucible' }, lever(80.4, 10, ['pod2'], { once: true, look: 'cord' }),
       { type: 'mirror', id: 'm5', x: 136.4, z: 5.6, uz: 4, ur: 2.8, use: 1, a: 90, as: [90, 0], n: 0 }, { type: 'crate', id: 'c2', x: 139.8, z: 4, w: 2.6, h: 2.8 }, { type: 'web', id: 'w1', x: 152.4, z: 5.6, to: ['vines'], r: 1 }],
-    cps: [{ x: 45 }, { x: 76, z: 9 }, { x: 121, z1: 6 }, { x: 171, z: 5, prep: W => { W.get('vines').gone = true; } }],
+    cps: [{ x: 45 }, { x: 76, z: 9 }, { x: 130.4, z1: 6 }, { x: 171, z: 5, prep: W => { W.get('vines').gone = true; } }],
     triggers: [{ id: 'jumpoff', x: 175.6, late: 1, run: (W, s) => { const h = s.h; h.st = 'glide'; h.t = 0; h.vz = 7; h.vx = 9; s.p.st = 'glide'; W.say('glide'); } }],
   }),
   // straight up
@@ -1232,7 +1233,7 @@ const CHAPTERS = {
     movers: [{ id: 'f1', a: [29, 11, 35, 11.5], b: [41, 11, 47, 11.5], auto: 7, duty: .5, ramp: .34, solid: false, look: 'plate' }, { id: 'f2', a: [47, 12, 52, 12.5], b: [56, 12, 61, 12.5], auto: 7, ph: 1.6, duty: .5, ramp: .34, solid: false, look: 'plate' }, { id: 'sail1', a: [112, 30, 150, 30.3], b: [149, 30, 150, 30.3], spd: .5, solid: false, look: 'sail' }, { id: 'sail2', a: [157, 32, 186, 32.3], b: [185, 32, 186, 32.3], spd: .5, solid: false, look: 'sail' }],
     things: [{ type: 'press', x: 82, z: 0, w: 3.2, up: 7, T: 3.0, ph: 0, look: 'foot' }, { type: 'press', x: 90, z: 0, w: 3.2, up: 7, T: 3.0, ph: 1.5, look: 'foot' }, { type: 'gleaner', id: 'g4', x: 138, x0: 117, x1: 147, z: 19, face: -1, st: 'walk', spd: 3.4 }, lever(110, 19, [], { once: true, flag: 'stay1', look: 'stay' }), lever(155, 19, ['sail1'], { once: true, flag: 'stay2', look: 'stay' }), lever(172.6, 25, ['sail2'], { once: true, flag: 'stay3', look: 'stay' })],
     climbs: [{ x: 94.6, z0: 0, z1: 19, off: 3 }, { x: 165.2, z0: 19, z1: 25, off: 1.5 }],
-    cps: [{ x: 22 }, { x: 66, z: 4 }, { x: 100, z: 18 }, { x: 150, z: 18 }],
+    cps: [{ x: 22 }, { x: 66, z: 4 }, { x: 106.4, z: 18 }, { x: 150, z: 18 }],
     triggers: [{ id: 'last', x: 160, late: 1, if: (W, s) => s.flags.stay1 && s.flags.stay2 && s.flags.stay3 && W.get('sail2').k >= 1, run: W => W.say('film', { k: 'end' }) }],
   }),
 };
@@ -1445,7 +1446,7 @@ class UI {
   }
   // a key cap with a word beside it
   key(k, x, y, size = 20, alpha = 1) { const g = this.g, w = Math.max(size * 1.7, this.width(k, size * .86, 600, .5) + size * .9), h = size * 1.62; g.save(); g.globalAlpha *= alpha; g.beginPath(); g.roundRect(x, y - h * .70, w, h, h * .24); g.fillStyle = 'rgba(10,12,30,.72)'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = 'rgba(255,240,215,.85)'; g.stroke(); this.text(k, x + w / 2, y + size * .02, size * .86, { a: 1, w: 600, sp: .5, sh: 0 }); g.restore(); return w; }
-  keys(L, x, y, size = 20, alpha = 1, mid = true) { let w = 0; for (const [k, s] of L) w += Math.max(size * 1.7, this.width(k, size * .86, 600, .5) + size * .9) + (s ? 10 + this.width(s, size, 400, .5) : 0) + 26; let X = mid ? x - (w - 26) / 2 : x; for (const [k, s] of L) { X += this.key(k, X, y, size, alpha) + 10; if (s) X += this.text(s, X, y, size, { alpha, sp: .5 }); X += s ? 26 : 16; } }
+  keys(L, x, y, size = 20, alpha = 1, mid = true) { let w = 0; for (const [k, s] of L) w += Math.max(size * 1.7, this.width(k, size * .86, 600, .5) + size * .9) + (s ? 10 + this.width(s, size, 400, .5) : 0) + 26; let X = mid ? x - (w - 26) / 2 : x; if (mid) { this.g.fillStyle = `rgba(10,12,30,${.5 * alpha})`; this.g.beginPath(); this.g.roundRect(X - 14, y - size * 1.35, w + 2, size * 2, size); this.g.fill(); } for (const [k, s] of L) { X += this.key(k, X, y, size, alpha) + 10; if (s) X += this.text(s, X, y, size, { alpha, sp: .5 }); X += s ? 26 : 16; } }
 }
 
 return {get UI(){return UI},get C(){return C}};})();
@@ -1678,7 +1679,7 @@ const { CHAPTERS }=m_src_sim_chapters_js;
 
 const DT = 1 / 60;
 const RUN = 8.2, SNEAK = 2.8, GRAV = 32, JUMP = 13.8, TALL = 2.9, LOW = 1.55, HW = 0.38, STEP = 0.62, REACH = 3.35, SPRING = 19.5;
-const BURN = 1.75, COOL = 0.8, BITE = 2.6; // seconds of full sun, seconds to cool down, seconds alone in the dark
+const BURN = 1.75, COOL = 0.8, BITE = 3.3; // seconds of full sun, seconds to cool down, seconds alone in the dark
 const CAN = { r: 2.75, h: 3.0 }; // Pell's canopy: radius, height of the hub
 
 class World {
@@ -1753,7 +1754,7 @@ class World {
     if (s.veil !== null) { const v = L.veil; if (h.st === 'ground') s.zr = approach(s.zr, h.z, DT * 6); if (h.x > v.go || s.flags.veil) { s.flags.veil = 1; s.edge += (v.v + clamp((h.x - s.edge - 10) * .35, 0, 1.6)) * DT; } this.veilAt(); }
     this.rays(); this.crates(); this.beam = this.beams(); this.hero(I); if (this.dead) return; this.pell(I); this.things(); this.heat();
     for (const t of L.triggers || []) if (!s.fired[t.id] && h.x > t.x && (t.x1 === undefined || h.x < t.x1) && (t.z === undefined || h.z > t.z) && (t.z1 === undefined || h.z < t.z1) && (!t.ground || h.st === 'ground') && (!t.if || t.if(this, s))) { s.fired[t.id] = 1; t.run(this, s); if (this.film) return; }
-    this.cps.forEach((c, i) => { if (!s.fired['cp' + i] && h.x > c.x && (c.z === undefined || h.z > c.z) && (c.z1 === undefined || h.z < c.z1) && (c.x1 === undefined || h.x < c.x1) && h.st === 'ground' && h.heat < .35 && !this.dead) { s.fired['cp' + i] = 1; s.cp = i + 1; h.heat = 0; h.dark = 0; this.save(); this.say('cp', { n: i + 1 }); } });
+    this.cps.forEach((c, i) => { if (!s.fired['cp' + i] && h.x > c.x && (c.z === undefined || h.z > c.z) && (c.z1 === undefined || h.z < c.z1) && (c.x1 === undefined || h.x < c.x1) && h.st === 'ground' && h.heat < .35 && !this.dead) { s.fired['cp' + i] = 1; s.cp = i + 1; h.heat = 0; h.dark = 0; if (s.veil !== null && s.veil !== undefined) s.edge = Math.min(s.edge, h.x - 10); this.save(); this.say('cp', { n: i + 1 }); } });
     if (L.end && h.x > L.end && h.st === 'ground') { this.done = true; this.say('end'); }
   }
   kill(k, o = {}) { if (this.dead || this.god) return; this.dead = { k, t: 0, ...o }; this.deaths++; this.s.h.vx = 0; this.say('die', { k, x: this.s.h.x, z: this.s.h.z }); }
@@ -1805,7 +1806,7 @@ class World {
     for (const q of this.solids()) if (!q.nograb) { const e = d > 0 ? q.x0 : q.x1; if (abs(e - (h.x + d * HW)) < .32) see(e, q.z1, q.id); } return best;
   }
   // a film has ended (or was skipped): what is different now
-  after(k) { const s = this.s; if (k === 'left' || k === 'again' || k === 'end') { this.done = true; this.say('end'); } if (k === 'meet') { s.p.st = 'follow'; s.p.k = 0; } if (s.h.st === 'film') s.h.st = 'ground'; }
+  after(k) { const s = this.s; if (k === 'left' || k === 'again' || k === 'end') { this.done = true; this.say('end'); } if (k === 'meet') { s.p.st = 'follow'; s.p.k = 0; s.p.x = 153; s.p.face = -1; } if (s.h.st === 'film') s.h.st = 'ground'; }
   operate(o) {
     if (o.type === 'mirror') { o.n = ((o.n || 0) + 1) % o.as.length; o.at = o.as[o.n]; return; } o.on = !o.on; if (o.once) o.used = true; this.say('lever', { x: o.x, z: o.z, on: o.on });
     for (const id of o.to || []) { const m = this.get(id); if (!m) continue; if (m.type === 'pod') m.drop = 1; else m.on = o.set === undefined ? !m.on : o.set; this.say('move', { x: m.x0 ?? m.x, z: m.z0 ?? m.z, id }); }
@@ -1903,7 +1904,7 @@ function save() { const i = ORDER.indexOf(W.id); G.run = { id: W.id, cp: W.s.cp 
 function begin(id, cp = 0) { if (id === 'edge' && cp === 0 && !G.skipOpen) { stage('edge'); return film('open', () => play()); } stage(id, cp); play(); }
 function play() { save(); W.film = null; S.cs = null; S.cam.cut = true; go('play', { nameT: W.s.cp ? 9 : 0, in: 0 }); A.pause(false); A.music(W.id); A.ambient(W.id); }
 function film(k, then) { const F = FILMS[k]; G.film = { k, F, then, t: 0, done: {}, hold: 0 }; W.film = k; S.cs = {}; S.cam.cut = true; if (F.song !== undefined) A.music(F.song); if (k === 'open') A.ambient('sail'); go('film'); }
-function endFilm() { const f = G.film; G.film = null; S.cs = null; S.cam.cut = !(f.k === 'meet' || f.k === 'harvest'); S.act.clear(); S.hero.yaw = null; S.hero.fresh = true; W.film = null; if (f.then) return f.then(); W.after(f.k); if (W.done) return next(); if (f.k === 'meet') W.s.p.x = 153; A.music(W.id); go('play', { nameT: 9, in: 9 }); }
+function endFilm() { const f = G.film; G.film = null; S.cs = null; S.cam.cut = !(f.k === 'meet' || f.k === 'harvest'); S.act.clear(); S.hero.yaw = null; S.hero.fresh = true; W.film = null; if (f.then) return f.then(); W.after(f.k); if (W.done) return next(); A.music(W.id); go('play', { nameT: 9, in: 9 }); }
 function next() { const i = ORDER.indexOf(W.id); if (i >= 5) { G.reach = 6; store.set('reach', 6); G.run = null; store.set('run', null); return go('end'); } stage(ORDER[i + 1]); play(); }
 function pause() { if (G.state !== 'play' && G.state !== 'film') return; const f = G.state; go('pause', { from: f }); A.pause(true); sfx('tick'); }
 // ---------------------------------------------------------------- the simulation, one sixtieth of a second at a time

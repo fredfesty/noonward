@@ -6,7 +6,7 @@ import { CHAPTERS } from './chapters.js';
 
 export const DT = 1 / 60;
 const RUN = 8.2, SNEAK = 2.8, GRAV = 32, JUMP = 13.8, TALL = 2.9, LOW = 1.55, HW = 0.38, STEP = 0.62, REACH = 3.35, SPRING = 19.5;
-export const BURN = 1.75, COOL = 0.8, BITE = 2.6; // seconds of full sun, seconds to cool down, seconds alone in the dark
+export const BURN = 1.75, COOL = 0.8, BITE = 3.3; // seconds of full sun, seconds to cool down, seconds alone in the dark
 export const CAN = { r: 2.75, h: 3.0 }; // Pell's canopy: radius, height of the hub
 
 export class World {
@@ -81,7 +81,7 @@ export class World {
     if (s.veil !== null) { const v = L.veil; if (h.st === 'ground') s.zr = approach(s.zr, h.z, DT * 6); if (h.x > v.go || s.flags.veil) { s.flags.veil = 1; s.edge += (v.v + clamp((h.x - s.edge - 10) * .35, 0, 1.6)) * DT; } this.veilAt(); }
     this.rays(); this.crates(); this.beam = this.beams(); this.hero(I); if (this.dead) return; this.pell(I); this.things(); this.heat();
     for (const t of L.triggers || []) if (!s.fired[t.id] && h.x > t.x && (t.x1 === undefined || h.x < t.x1) && (t.z === undefined || h.z > t.z) && (t.z1 === undefined || h.z < t.z1) && (!t.ground || h.st === 'ground') && (!t.if || t.if(this, s))) { s.fired[t.id] = 1; t.run(this, s); if (this.film) return; }
-    this.cps.forEach((c, i) => { if (!s.fired['cp' + i] && h.x > c.x && (c.z === undefined || h.z > c.z) && (c.z1 === undefined || h.z < c.z1) && (c.x1 === undefined || h.x < c.x1) && h.st === 'ground' && h.heat < .35 && !this.dead) { s.fired['cp' + i] = 1; s.cp = i + 1; h.heat = 0; h.dark = 0; this.save(); this.say('cp', { n: i + 1 }); } });
+    this.cps.forEach((c, i) => { if (!s.fired['cp' + i] && h.x > c.x && (c.z === undefined || h.z > c.z) && (c.z1 === undefined || h.z < c.z1) && (c.x1 === undefined || h.x < c.x1) && h.st === 'ground' && h.heat < .35 && !this.dead) { s.fired['cp' + i] = 1; s.cp = i + 1; h.heat = 0; h.dark = 0; if (s.veil !== null && s.veil !== undefined) s.edge = Math.min(s.edge, h.x - 10); this.save(); this.say('cp', { n: i + 1 }); } });
     if (L.end && h.x > L.end && h.st === 'ground') { this.done = true; this.say('end'); }
   }
   kill(k, o = {}) { if (this.dead || this.god) return; this.dead = { k, t: 0, ...o }; this.deaths++; this.s.h.vx = 0; this.say('die', { k, x: this.s.h.x, z: this.s.h.z }); }
@@ -133,7 +133,7 @@ export class World {
     for (const q of this.solids()) if (!q.nograb) { const e = d > 0 ? q.x0 : q.x1; if (abs(e - (h.x + d * HW)) < .32) see(e, q.z1, q.id); } return best;
   }
   // a film has ended (or was skipped): what is different now
-  after(k) { const s = this.s; if (k === 'left' || k === 'again' || k === 'end') { this.done = true; this.say('end'); } if (k === 'meet') { s.p.st = 'follow'; s.p.k = 0; } if (s.h.st === 'film') s.h.st = 'ground'; }
+  after(k) { const s = this.s; if (k === 'left' || k === 'again' || k === 'end') { this.done = true; this.say('end'); } if (k === 'meet') { s.p.st = 'follow'; s.p.k = 0; s.p.x = 153; s.p.face = -1; } if (s.h.st === 'film') s.h.st = 'ground'; }
   operate(o) {
     if (o.type === 'mirror') { o.n = ((o.n || 0) + 1) % o.as.length; o.at = o.as[o.n]; return; } o.on = !o.on; if (o.once) o.used = true; this.say('lever', { x: o.x, z: o.z, on: o.on });
     for (const id of o.to || []) { const m = this.get(id); if (!m) continue; if (m.type === 'pod') m.drop = 1; else m.on = o.set === undefined ? !m.on : o.set; this.say('move', { x: m.x0 ?? m.x, z: m.z0 ?? m.z, id }); }

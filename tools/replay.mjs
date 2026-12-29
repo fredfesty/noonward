@@ -1,0 +1,7 @@
+// Plays recorded chapters inside the real page and checks that they end the same way, with pictures on the way.
+// node tools/replay.mjs chapter out-prefix [pictures] [query]
+import { open } from './shot.mjs'; import { play } from './tape.mjs';
+const [id, out, shots = 12, q = 'test=1&q=medium'] = process.argv.slice(2), r = play(id); if (!r.ok) { console.log(id, 'tape does not finish', r.notes.join('; ')); process.exit(1); }
+const g = await open({ query: q, w: 960, h: 540 }); await g.eval(`window.REC=${JSON.stringify(r.rec)};window.ri=0;window.skips=0;T.stage('${id}');T.play();T.G.opt.hints=1;window.go=(n)=>{const G=T.G,W=T.W;for(let i=0;i<n;i++){T.R.mute=i<n-6;if(W.dead)return 'DIED '+W.dead.k+' at '+W.s.h.x.toFixed(1);if(T.W!==W||W.done||G.state==='end')return 'done';if(G.state==='film'){G.film.t=G.film.F.len;skips++;T.frame(1/60,T.none());continue;}const q=REC[ri++]||[0,0,0,0,0,0];T.frame(1/60,{...T.none(),x:q[0],y:q[1],j:q[2],J:q[3],A:q[4],C:q[5]});}return ''}`);
+const N = r.rec.length + 40, step = Math.ceil(N / shots); let end = '', t0 = Date.now(), k = 0; for (let i = 0; i < shots + 2 && !end; i++) { end = await g.eval(`go(${step})`); if (i < shots) { await g.shot(`${out}${String(k++).padStart(2, '0')}.jpg`); } }
+const L = [...new Set(g.logs.filter(l => !/ReadPixels|GPU stall|gvt1/.test(l)))]; console.log(id, end || 'DID NOT END', 'inputs', r.rec.length, 'films', await g.eval('skips'), ((Date.now() - t0) / 1000).toFixed(0) + ' s', L.join('\n').slice(0, 1500)); g.close(); setTimeout(() => process.exit(end === 'done' ? 0 : 1), 300);

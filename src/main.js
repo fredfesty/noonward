@@ -37,7 +37,7 @@ function save() { const i = ORDER.indexOf(W.id); G.run = { id: W.id, cp: W.s.cp 
 function begin(id, cp = 0) { if (id === 'edge' && cp === 0 && !G.skipOpen) { stage('edge'); return film('open', () => play()); } stage(id, cp); play(); }
 function play() { save(); W.film = null; S.cs = null; S.cam.cut = true; go('play', { nameT: W.s.cp ? 9 : 0, in: 0 }); A.pause(false); A.music(W.id); A.ambient(W.id); }
 function film(k, then) { const F = FILMS[k]; G.film = { k, F, then, t: 0, done: {}, hold: 0 }; W.film = k; S.cs = {}; S.cam.cut = true; if (F.song !== undefined) A.music(F.song); if (k === 'open') A.ambient('sail'); go('film'); }
-function endFilm() { const f = G.film; G.film = null; S.cs = null; S.cam.cut = !(f.k === 'meet' || f.k === 'harvest'); S.act.clear(); S.hero.yaw = null; S.hero.fresh = true; W.film = null; if (f.then) return f.then(); W.after(f.k); if (W.done) return next(); if (f.k === 'meet') W.s.p.x = 153; A.music(W.id); go('play', { nameT: 9, in: 9 }); }
+function endFilm() { const f = G.film; G.film = null; S.cs = null; S.cam.cut = !(f.k === 'meet' || f.k === 'harvest'); S.act.clear(); S.hero.yaw = null; S.hero.fresh = true; W.film = null; if (f.then) return f.then(); W.after(f.k); if (W.done) return next(); A.music(W.id); go('play', { nameT: 9, in: 9 }); }
 function next() { const i = ORDER.indexOf(W.id); if (i >= 5) { G.reach = 6; store.set('reach', 6); G.run = null; store.set('run', null); return go('end'); } stage(ORDER[i + 1]); play(); }
 function pause() { if (G.state !== 'play' && G.state !== 'film') return; const f = G.state; go('pause', { from: f }); A.pause(true); sfx('tick'); }
 // ---------------------------------------------------------------- the simulation, one sixtieth of a second at a time
