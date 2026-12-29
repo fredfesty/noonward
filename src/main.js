@@ -19,14 +19,16 @@ const hudC = document.getElementById('hud'), ui = new UI(hudC), input = new Inpu
 const G = { state: 'load', t: 0, acc: 0, note: '', noteT: 0, opt: Object.assign({ mus: 6, sfx: 8, shake: 1, hints: 1 }, store.get('opt', {})), seen: store.get('seen', {}), reach: store.get('reach', 0), run: store.get('run', null), fade: 0 };
 let R, S, A, W = null, pend = {}; const sfx = (k, o) => A && A.sfx(k, o);
 
-function layout() { const d = min(devicePixelRatio || 1, 2); let cw = innerWidth, ch = innerHeight; if (cw / ch > 2.4) cw = ch * 2.4; if (cw / ch < 1.5) ch = cw / 1.5; const pw = Math.round(cw * d), ph = Math.round(ch * d); let k = 1; if (pw * ph > 2560 * 1440) k = Math.sqrt(2560 * 1440 / (pw * ph)); for (const c of [canvas, hudC]) { c.style.width = cw + 'px'; c.style.height = ch + 'px'; } if (R) R.resize(Math.round(pw * k), Math.round(ph * k)); ui.resize(pw, ph); }
+function layout() { const d = min(devicePixelRatio || 1, 2); let cw = innerWidth, ch = innerHeight; if (cw / ch > 2.4) cw = ch * 2.4; if (cw / ch < 1.5) ch = cw / 1.5; const pw = Math.round(cw * d), ph = Math.round(ch * d); let k = 1; if (pw * ph > 2560 * 1440) k = Math.sqrt(2560 * 1440 / (pw * ph)); for (const c of [canvas, hudC]) { c.style.width = cw + 'px'; c.style.height = ch + 'px'; } if (R) R.resize(Math.round(pw * k), Math.round(ph * k)); const u = R && R.q.lite ? min(1, 1600 / pw) : 1; ui.resize(Math.round(pw * u), Math.round(ph * u)); }
 const wait = () => new Promise(r => { if (TEST || document.hidden) setTimeout(r, 0); else requestAnimationFrame(() => r()); });
 function loadScreen(p) { layout(); const g = ui.g, W = ui.W; g.setTransform(ui.f, 0, 0, ui.f, 0, 0); g.fillStyle = '#05060f'; g.fillRect(0, 0, W, 720); logo(W / 2, 330, 1); const w = 360; ui.rect(W / 2 - w / 2, 430, w, 1.5, 'rgba(255,240,215,.2)'); ui.rect(W / 2 - w / 2, 430, w * p, 1.5, C.gold); }
 async function boot() {
   if (!caps.ok) return fail(caps.err); try { await Promise.all([300, 400, 600].map(w => document.fonts.load(`${w} 40px Josefin`))); } catch { } loadScreen(.05); await wait(); const ms = unpack(await inflate(document.getElementById('assets').textContent));
-  const auto = /SwiftShader|Basic Render|Mali|Adreno|PowerVR|Intel.*(U?HD Graphics)/i.test(caps.gpu) ? 'low' : /Iris|Intel|Vega|Radeon\(TM\) Graphics|Radeon Graphics|Apple/i.test(caps.gpu) ? 'medium' : 'ultra'; G.q = Q.get('q') || store.get('q', null) || auto; if (!QUALITY[G.q]) G.q = 'ultra'; R = new Renderer({ quality: G.q }); R.skins = n => skinOf(n); await R.init(ms, async p => { loadScreen(.1 + p * .7); await wait(); });
+  // the card's own speed decides, not its name; a choice made by hand wins
+  const own = Q.get('q') || store.get('gfx', null), hurt = store.get('hurt', 0), pick = ms => { G.ms = ms; const a = hurt ? 'low' : ms < 3.2 ? 'ultra' : ms < 6 ? 'high' : ms < 14 ? 'medium' : 'low'; G.auto = !QUALITY[own]; return G.q = QUALITY[own] ? own : a; };
+  R = new Renderer(); R.skins = n => skinOf(n); await R.init(ms, async p => { loadScreen(.1 + p * .7); await wait(); }, pick);
   layout(); S = new Scene(R); A = new AudioSys(store, G.opt); await A.prepare(TEST, async p => { loadScreen(.8 + p * .2); await wait(); }); addEventListener('resize', layout); addEventListener('pointerdown', () => A.unlock()); addEventListener('keydown', () => A.unlock());
-  document.addEventListener('visibilitychange', () => { if (document.hidden && G.state === 'play') pause(); A.sleep(document.hidden); }); canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('The graphics driver was reset.\nReload the page to carry on.'); }); toTitle(); window.__ready = true; if (!TEST) requestAnimationFrame(loop);
+  document.addEventListener('visibilitychange', () => { if (document.hidden && G.state === 'play') pause(); A.sleep(document.hidden); }); canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); if (!TEST && G.q !== 'low') { store.set('hurt', 1); store.set('gfx', null); location.reload(); return; } fail('The graphics driver was reset.\nReload the page to carry on.'); }); toTitle(); window.__ready = true; if (!TEST) requestAnimationFrame(loop);
 }
 function go(s, o = {}) { G.state = s; G.t = 0; ui.focus = null; ui.btn = []; Object.assign(G, o); }
 // ---------------------------------------------------------------- starting things
@@ -49,8 +51,10 @@ function react(e) { switch (e.e) { case 'film': if (FILMS[e.k]) film(e.k); break
 let last = 0; function loop(t) { requestAnimationFrame(loop); const dt = min((t - last) / 1000, .1); last = t; if (dt > 0) frame(dt, input.poll()); adapt(dt); }
 const note = s => { G.note = s; G.noteT = 1.8; }, saveOpt = () => { store.set('opt', G.opt); A.volumes(); };
 const full = () => { const d = document; if (d.fullscreenElement) d.exitFullscreen(); else d.documentElement.requestFullscreen?.().catch(() => { }); };
-function setGfx(d) { const L = ['low', 'medium', 'high', 'ultra'], q = L[(L.indexOf(G.q) + d + 4) % 4]; store.set('q', q); G.q = q; Object.assign(R.q, { scale: QUALITY[q].scale, ao: QUALITY[q].ao }); if (R.shN !== QUALITY[q].shadow) R.setShadow(QUALITY[q].shadow); R.dyn = 1; layout(); }
+const LEVEL = ['low', 'medium', 'high', 'ultra'], tier = q => { G.q = q; R.dyn = 1; R.setQuality(q); };
+function setGfx(d) { G.auto = false; const q = LEVEL[(LEVEL.indexOf(G.q) + d + 4) % 4]; store.set('gfx', q); tier(q); }
 function frame(dt, I) {
+  if (R.want && R.swap()) layout();
   I = Object.assign(none(), I); G.t += dt; input.play = G.state === 'play'; if (I.any) A.unlock(); const h = I.hit; if (h.mute) { A.toggleMute(); note(A.muted ? 'Sound off' : 'Sound on'); } if (h.full) full(); if (h.gfx) { setGfx(1); note('Graphics: ' + G.q); } ui.begin(dt, I, sfx); STATES[G.state](dt, I, h.pause || h.back); A.tick(dt, W, S, G.state);
   if (G.noteT > 0) { G.noteT -= dt; ui.text(G.note, ui.W / 2, 690, 22, { a: 1, alpha: sat(G.noteT * 3) }); } if (input.lost) { input.lost = false; if (G.state === 'play') pause(); }
 }
@@ -96,6 +100,9 @@ function heatGlow() { const k = S.heat; if (k > .02 && !W.dead) { const g = ui.g
 function between(f) { const k = sat(G.acc / DT), h = W.s.h, p = W.s.p, o = G.old; const s = [h.x, h.z, p.x, p.z]; if (o && o.w === W && o.r === W.retry && abs(o.h[0] - s[0]) < 2) { h.x = lerp(o.h[0], s[0], k); h.z = lerp(o.h[1], s[1], k); p.x = lerp(o.h[2], s[2], k); p.z = lerp(o.h[3], s[3], k); } f(); [h.x, h.z, p.x, p.z] = s; }
 const stepped = World.prototype.step; World.prototype.step = function (I) { const h = this.s.h, p = this.s.p; G.old = { w: this, r: this.retry, h: [h.x, h.z, p.x, p.z] }; return stepped.call(this, I); };
 // ---------------------------------------------------------------- keep it smooth: lower the resolution a little when the graphics card cannot keep up
-let slow = 0, good = 0; function adapt(dt) { if (document.hidden || G.state === 'load') return; if (dt > 1 / 48) { slow++; good = 0; } else { good++; slow = max(0, slow - .5); } if (slow > 50 && R.dyn > .62) { R.dyn = max(.6, R.dyn - .1); slow = 0; layout(); } else if (good > 1500 && R.dyn < 1) { R.dyn = min(1, R.dyn + .05); good = 0; layout(); } }
+let sum = 0, cnt = 0, good = 0, lift = 1, tried = 0; function adapt(dt) {
+  if (document.hidden || G.state === 'load' || R.want) { sum = cnt = 0; return; } if (dt > .25) return; sum += dt; if (++cnt < 40) return; const a = sum / cnt; sum = cnt = 0;
+  if (a > 1 / 51) { good = 0; if (tried > 0) { lift = 0; tried = 0; } if (R.dyn > .75) { R.dyn = max(.7, R.dyn - (a > 1 / 35 ? .2 : .1)); layout(); } else if (G.auto && G.q !== 'low') tier(LEVEL[LEVEL.indexOf(G.q) - 1]); else if (R.dyn > .62) { R.dyn = .6; layout(); } } else { if (tried > 0) tried--; if (++good > 30 && lift && R.dyn < 1) { R.dyn = min(1, R.dyn + .1); good = 0; tried = 8; layout(); } }
+}
 if (TEST) window.T = { get W() { return W; }, G, S: () => S, get R() { return R; }, A: () => A, ui, input, ORDER, FILMS, go, stage, play, begin, film, frame, none, C, put(x, z) { const h = W.s.h; h.x = x; h.z = z ?? W.floor(x, 99, 0).z; h.st = 'ground'; h.fall = h.z; h.heat = 0; W.s.p.x = x - 2; W.s.p.z = h.z; S.cam.cut = true; }, run(s, I = {}, draw = 6) { const n = Math.round(s * 60); for (let i = 0; i < n; i++) { R.mute = i < n - draw; frame(1 / 60, { ...none(), ...I }); } R.mute = false; } };
 boot();

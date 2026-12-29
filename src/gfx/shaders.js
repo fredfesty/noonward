@@ -6,8 +6,12 @@ float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))
 float sat(float x){return clamp(x,0.,1.);}
 `;
 export const TRI_FN = COM + `
+#ifdef LITE
+vec4 tri(sampler2DArray D,vec3 p,vec3 b,float l,out vec3 dn){vec4 x;vec2 a;if(b.x>b.y&&b.x>b.z){x=textureGrad(D,vec3(p.yz,l),dFdx(p.yz),dFdy(p.yz));a=x.xy*2.-1.;dn=vec3(0.,a);}else if(b.y>b.z){x=textureGrad(D,vec3(p.zx,l),dFdx(p.zx),dFdy(p.zx));a=x.xy*2.-1.;dn=vec3(a.y,0.,a.x);}else{x=textureGrad(D,vec3(p.xy,l),dFdx(p.xy),dFdy(p.xy));a=x.xy*2.-1.;dn=vec3(a,0.);}return x;}
+#else
 vec4 tri(sampler2DArray D,vec3 p,vec3 b,float l,out vec3 dn){vec4 x=texture(D,vec3(p.yz,l)),y=texture(D,vec3(p.zx,l)),z=texture(D,vec3(p.xy,l));
  vec2 a=x.xy*2.-1.,c=y.xy*2.-1.,d=z.xy*2.-1.;dn=vec3(0.,a)*b.x+vec3(c.y,0.,c.x)*b.y+vec3(d,0.)*b.z;return x*b.x+y*b.y+z*b.z;}
+#endif
 `;
 const DEFORM = `
 vec3 deform(vec3 p,vec3 n,float w,float seed,float t,int cls){if(w>0.){float k=max(p.z,0.);float a=t*1.6+seed*40.;p.x+=sin(a)*w*k*k*.02;p.y+=cos(a*.83+1.)*w*k*k*.016;if(cls==1)p+=n*w*.05*sin(t*5.+p.x*3.+p.y*4.+seed*20.);}else if(w<0.){float a=t*(7.+seed*4.)+seed*60.;p.z+=max(0.,sin(a))*-w*smoothstep(.0,.05,p.z+1.);}return p;}
@@ -49,12 +53,22 @@ export const GBUF_FS = COM + FLAT + `
 in vec3 vP,vN,vNo;in vec4 vCol;in vec3 vPar;flat in ivec2 vLK;in vec4 vC,vQ;flat in vec4 vI;FL in vec3 vR0,vR1,vR2;in vec3 vW;flat in vec4 vT,vU;
 layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;layout(location=2) out vec3 o2;layout(location=3) out vec2 o3;
 uniform sampler2DArray uDet;uniform sampler2D uNoise;uniform float uTime,uClip;uniform vec3 uCam;
+#ifdef LITE
+vec4 tri(vec3 p,vec3 b,float l,out vec3 dn){vec2 q,X,Y;int k=b.x>b.y&&b.x>b.z?0:b.y>b.z?1:2;vec3 gx=dFdx(p),gy=dFdy(p);if(k==0){q=p.yz;X=gx.yz;Y=gy.yz;}else if(k==1){q=p.zx;X=gx.zx;Y=gy.zx;}else{q=p.xy;X=gx.xy;Y=gy.xy;}vec4 t=textureGrad(uDet,vec3(q,l),X,Y);vec2 a=t.xy*2.-1.;dn=k==0?vec3(0.,a):k==1?vec3(a.y,0.,a.x):vec3(a,0.);return t;}
+#else
 vec4 tri(vec3 p,vec3 b,float l,out vec3 dn){vec4 x=texture(uDet,vec3(p.yz,l)),y=texture(uDet,vec3(p.zx,l)),z=texture(uDet,vec3(p.xy,l));
  vec2 a=x.xy*2.-1.,c=y.xy*2.-1.,d=z.xy*2.-1.;dn=vec3(0.,a)*b.x+vec3(c.y,0.,c.x)*b.y+vec3(d,0.)*b.z;return x*b.x+y*b.y+z*b.z;}
+#endif
 void main(){
  if(vI.x<-.5){float a=-vI.x-1.;if(ign(gl_FragCoord.xy)>a)discard;}
  vec3 no=normalize(vNo),b=pow(abs(no),vec3(5.));b/=b.x+b.y+b.z;float L=float(vLK.x);int K=vLK.y;
- vec3 d1,d2,d3;float L2=vLK.x<2?5.:vLK.x==7?5.:L;vec4 t=tri(vP,b,L,d1),t2=tri(vP*3.37+.37,b,L2,d2);vec4 g=tri(vP*.31+.7,b,5.,d3);
+ vec3 d1,d2,d3;float L2=vLK.x<2?5.:vLK.x==7?5.:L;
+#ifdef LITE
+ vec4 t=tri(vP,b,L,d1),t2=t,g=vec4(.5,.5,.52,.5);d2=vec3(0.);
+#else
+ vec4 t=tri(vP,b,L,d1),t2=tri(vP*3.37+.37,b,L2,d2);vec4 g=tri(vP*.31+.7,b,5.,d3);
+#endif
+
  float cav=t.z*.72+t2.z*.28;float ks=K==2?0.:K==6?.06:1.;no=normalize(no+(d1*1.15+d2*.45)*ks);
  vec3 N=normalize(vec3(dot(vR0,no),dot(vR1,no),dot(vR2,no)));if(!gl_FrontFacing)N=-N;
  vec3 cb=vCol.rgb*vCol.rgb;if(K==8)cb*=vT.rgb;if(K==9)cb*=vU.rgb;vec3 c=cb;float m=vPar.x,r=vPar.y,e=vPar.z*vPar.z*16.,ao=vCol.a;
@@ -95,8 +109,13 @@ void main(){float d=texture(uD,uv).r;if(d>=1.){o=vec2(1.,1e4);return;}vec3 P=wp(
 export const AOBLUR_FS = `in vec2 uv;out vec2 o;uniform sampler2D uT;uniform vec2 uDir;void main(){vec2 c=texture(uT,uv).xy;float s=c.x,w=1.;for(int i=-3;i<=3;i++){if(i==0)continue;vec2 t=texture(uT,uv+uDir*float(i)).xy;float k=exp(-abs(t.y-c.y)*5.)*exp(-float(i*i)*.12);s+=t.x*k;w+=k;}o=vec2(s/w,c.y);}`;
 
 const SHADOWFN = `
+#ifdef LITE
+#define TAPS 4
+#else
+#define TAPS 10
+#endif
 uniform sampler2DShadow uSh;uniform mat4 uSVP;uniform float uShT;
-float shad(vec3 P,vec3 N,float nl,float j){vec4 s=uSVP*vec4(P+N*(.045+.10*(1.-nl)),1.);vec3 q=s.xyz*.5+.5;if(any(lessThan(q,vec3(0.)))||any(greaterThan(q,vec3(1.))))return 1.;q.z-=.00035;float r=0.;for(int i=0;i<10;i++){float a=(float(i)+j)*2.39996,l=sqrt((float(i)+.5)/10.)*2.6;r+=texture(uSh,vec3(q.xy+vec2(cos(a),sin(a))*l*uShT,q.z));}return r/10.;}
+float shad(vec3 P,vec3 N,float nl,float j){vec4 s=uSVP*vec4(P+N*(.045+.10*(1.-nl)),1.);vec3 q=s.xyz*.5+.5;if(any(lessThan(q,vec3(0.)))||any(greaterThan(q,vec3(1.))))return 1.;q.z-=.00035;float r=0.;for(int i=0;i<TAPS;i++){float a=(float(i)+j)*2.39996,l=sqrt((float(i)+.5)/float(TAPS))*2.6;r+=texture(uSh,vec3(q.xy+vec2(cos(a),sin(a))*l*uShT,q.z));}return r/float(TAPS);}
 float shad1(vec3 P){vec4 s=uSVP*vec4(P,1.);vec3 q=s.xyz*.5+.5;if(any(lessThan(q.xy,vec2(0.)))||any(greaterThan(q.xy,vec2(1.))))return 1.;return texture(uSh,vec3(q.xy,q.z-.0004));}
 `;
 // light focused by waves: every texel looks up which patch of the surface refracts onto it. Tiles in both directions.

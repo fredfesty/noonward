@@ -3,35 +3,48 @@ import { gl, canvas, caps, Program, programs, tex, freeTex, fbo, freeFbo, target
 import * as G from './shaders_gen.js';
 import * as S from './shaders.js';
 import * as W from './ground.js';
+import { simpler } from './lod.js';
 import { m4, perspective, ortho, lookAt, mul4, inv4, hypot, min, max, floor, clamp, PI } from '../core/math.js';
 
 const IN = 28, FXN = 16, ZERO = new Array(12).fill(0);
 export const FX = { GLOW: 0, SPARK: 1, FIRE: 2, SMOKE: 3, RING: 4, FLASH: 5, ORB: 6, NEEDLE: 7, BOLT: 8, WAVE: 9, HELIX: 10, RICO: 11, FLAME: 12, EXHAUST: 13, PLASMA: 14, CHARGE: 15, ARC: 16, SHIELD: 17, MOTE: 18, BEAM: 19, AIM: 20, HALO: 21, EMBER: 22, RETICLE: 23, BUBBLE: 24 };
+// px: most pixels to work out per frame, lod: how long (in 720ths of the picture's height) a triangle's side may be before a finer model is taken
 export const QUALITY = {
-  ultra: { scale: 1, fog: 28, shadow: 3072, ao: 1, det: 1024, fire: 2048 },
-  high: { scale: 0.9, fog: 18, shadow: 2048, ao: 1, det: 1024, fire: 2048 },
-  medium: { scale: 0.72, fog: 12, shadow: 1536, ao: 1, det: 512, fire: 1024, sky: 1024 },
-  low: { scale: 0.55, fog: 8, shadow: 1024, ao: 0, det: 512, fire: 1024, sky: 1024 },
+  ultra: { scale: 1, fog: 28, shadow: 3072, ao: 1, det: 1024, fire: 2048, lod: 1.6 },
+  high: { scale: 0.9, fog: 18, shadow: 2048, ao: 1, det: 1024, fire: 2048, lod: 2.2 },
+  medium: { scale: 0.72, fog: 12, shadow: 1536, ao: 1, det: 512, fire: 1024, lod: 3, px: 1500000 },
+  low: { scale: 0.8, fog: 7, shadow: 1024, ao: 0, det: 512, fire: 512, lod: 9, px: 620000, lite: 1 },
 };
 
 export class Renderer {
-  constructor({ quality = 'ultra' } = {}) {
-    this.canvas = canvas; this.q = Object.assign({}, QUALITY[quality]); this.quality = quality; this.meshes = {}; this.lists = new Map(); this.frame = 0; this.stats = { gpu: 0 };
+  constructor() {
+    this.canvas = canvas; this.q = Object.assign({}, QUALITY.low); this.vars = {}; this.eye = [0, -30, 6]; this.meshes = {}; this.lists = new Map(); this.frame = 0; this.stats = { gpu: 0 };
     this.fxA = [new Float32Array(FXN * 4096), new Float32Array(FXN * 2048), new Float32Array(FXN * 4096)]; this.fxN = [0, 0, 0]; this.lA = new Float32Array(8 * 256); this.lN = 0; this.dA = new Float32Array(8 * 64); this.dN = 0;
     this.V = m4(); this.P = m4(); this.PJ = m4(); this.VP = m4(); this.VPn = m4(); this.PVP = m4(); this.IVP = m4(); this.IVPn = m4(); this.SV = m4(); this.SP = m4(); this.SVP = m4(); this.reset = true; this.dyn = 1;
     const P = this.p = {};
     P.detH = new Program('detailH', G.DETAIL_H); P.detN = new Program('detailN', G.DETAIL_N); P.env = new Program('env', G.ENV); P.fire = new Program('fire', G.FIRE); P.noise = new Program('noise', G.NOISETEX);
-    P.gbuf = new Program('gbuffer', S.GBUF_FS, S.GBUF_VS); P.shadow = new Program('shadow', S.SHADOW_FS, S.SHADOW_VS); P.gsk = new Program('gbufskin', S.GBUF_FS, S.GBUF_VS, '#define SKIN\n'); P.ssk = new Program('shadowskin', S.SHADOW_FS, S.SHADOW_VS, '#define SKIN\n'); P.ao = new Program('ao', S.AO_FS); P.aob = new Program('aoblur', S.AOBLUR_FS); P.fog = new Program('fog', S.FOG_FS, undefined, `#define STEPS ${this.q.fog}\n`); P.fogup = new Program('fogup', S.FOGUP_FS);
-    P.light = new Program('light', S.LIGHT_FS); P.pl = new Program('points', S.PL_FS, S.PL_VS); P.taa = new Program('taa', S.TAA_FS); P.fx = new Program('fx', S.FX_FS, S.FX_VS); P.dist = new Program('distort', S.DIST_FS, S.DIST_VS); P.down = new Program('down', S.DOWN_FS); P.up = new Program('up', S.UP_FS); P.final = new Program('final', S.FINAL_FS); P.copy = new Program('copy', S.COPY_FS); P.cau = new Program('caustic', S.CAUSTIC_FS); P.grd = new Program('ground', W.GROUND_FS, W.GROUND_VS); P.gsh = new Program('gshadow', W.GSHADOW_FS, W.GSHADOW_VS); P.cast = new Program('cast', W.GSHADOW_FS, W.CAST_VS);
+    P.shadow = new Program('shadow', S.SHADOW_FS, S.SHADOW_VS); P.ssk = new Program('shadowskin', S.SHADOW_FS, S.SHADOW_VS, '#define SKIN\n'); P.ao = new Program('ao', S.AO_FS); P.aob = new Program('aoblur', S.AOBLUR_FS); P.fogup = new Program('fogup', S.FOGUP_FS);
+    P.pl = new Program('points', S.PL_FS, S.PL_VS); P.taa = new Program('taa', S.TAA_FS); P.fx = new Program('fx', S.FX_FS, S.FX_VS); P.dist = new Program('distort', S.DIST_FS, S.DIST_VS); P.down = new Program('down', S.DOWN_FS); P.up = new Program('up', S.UP_FS); P.final = new Program('final', S.FINAL_FS); P.copy = new Program('copy', S.COPY_FS); P.cau = new Program('caustic', S.CAUSTIC_FS); P.gsh = new Program('gshadow', W.GSHADOW_FS, W.GSHADOW_VS); P.cast = new Program('cast', W.GSHADOW_FS, W.CAST_VS);
   }
-  async init(assets, tick = () => { }) {
-    this.loadMeshes(assets); await tick(0.15);
-    for (let i = 0; i < programs.length; i++) { let n = 0; while (!programs[i].done() && n++ < 2000) await tick(0.15 + 0.45 * i / programs.length, true); programs[i].finish(); }
-    await tick(0.6); gl.disable(gl.DITHER); this.makeTextures(); await tick(0.9); this.makeBuffers(); this.setShadow(this.q.shadow);
+  // the programs that differ from one quality to the next
+  variant(q) {
+    const l = q.lite ? 1 : 0, D = l ? '#define LITE\n' : '', V = this.vars, get = (k, f) => V[k] || (V[k] = f());
+    return { gbuf: get('gb' + l, () => new Program('gbuffer', S.GBUF_FS, S.GBUF_VS, D)), gsk: get('gs' + l, () => new Program('gbufskin', S.GBUF_FS, S.GBUF_VS, D + '#define SKIN\n')), grd: get('gr' + l, () => new Program('ground', W.GROUND_FS, W.GROUND_VS, D)), light: get('li' + l, () => new Program('light', S.LIGHT_FS, undefined, D)), fog: get('fo' + q.fog, () => new Program('fog', S.FOG_FS, undefined, `#define STEPS ${q.fog}\n`)) };
+  }
+  // change over once the graphics driver has the programs ready, so that the game never stands still for it
+  setQuality(name) { const q = QUALITY[name], v = this.variant(q); this.want = { q, v }; }
+  swap() { const w = this.want; if (!w || !Object.values(w.v).every(p => p.ready || p.done())) return false; for (const p of Object.values(w.v)) p.finish(); Object.assign(this.p, w.v); const { det, fire } = this.q; this.q = Object.assign({}, w.q, { det, fire }); this.want = null; if (this.shN !== this.q.shadow) this.setShadow(this.q.shadow); this.W = 0; return true; }
+  // how fast is this card? Milliseconds for a small, fixed piece of work
+  bench() { const t = tex(192, 192, 'rgba8'), f = fbo([t]), b = new Uint8Array(4), p = this.p.fire, go = () => { const a = performance.now(); target(f); p.use({ uSeed: 1 }); tri(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); return performance.now() - a; }; blend(null); gl.disable(gl.DEPTH_TEST); go(); const ms = min(go(), go(), go()); freeFbo(f); freeTex(t); return ms; }
+  async init(assets, tick = () => { }, pick = () => 'ultra') {
+    const wait = async (list, a, b) => { for (let i = 0; i < list.length; i++) { let n = 0; while (!list[i].done() && n++ < 2000) await tick(a + (b - a) * i / list.length, true); list[i].finish(); } };
+    await wait([this.p.fire], .02, .05); this.speed = this.bench(); const name = pick(this.speed); this.quality = name; this.q = Object.assign({}, QUALITY[name]); Object.assign(this.p, this.variant(this.q)); await tick(.06);
+    this.loadMeshes(assets); await tick(0.2); await wait([...programs], .2, .6); await tick(0.6); gl.disable(gl.DITHER); await this.makeTextures(tick); await tick(0.9); this.makeBuffers(); this.setShadow(this.q.shadow);
   }
   // ---------------------------------------------------------------- resources
   loadMeshes(list, skins = null) {
     if (!skins) { const s = list.filter(m => this.skins && this.skins(m.name)); if (s.length) { this.loadMeshes(s, this.skins); list = list.filter(m => !s.includes(m)); } }
+    const chain = []; if (!skins) { list = list.slice(); for (const m of [...list]) if (!/^p_/.test(m.name)) { const L = simpler(m); L.forEach((q, i) => { q.name = m.name + '#' + (i + 1); list.push(q); }); if (L.length) chain.push([m.name, m.e, L.map(q => [q.name, q.e])]); } }
     let nv = 0, ni = 0; for (const m of list) { nv += m.n; ni += m.m; }
     const vb = new ArrayBuffer(nv * 20), u16 = new Uint16Array(vb), i16 = new Int16Array(vb), u8 = new Uint8Array(vb), ib = new Uint32Array(ni); let v0 = 0, i0 = 0;
     for (const m of list) {
@@ -39,6 +52,7 @@ export class Renderer {
       for (let i = 0; i < m.m; i++) ib[i0 + i] = m.idx[i] + v0;
       this.meshes[m.name] = { name: m.name, first: i0 * 4, count: m.m, b0: m.bb.slice(0, 3), b1: [m.bb[3] - m.bb[0], m.bb[4] - m.bb[1], m.bb[5] - m.bb[2]], bb: m.bb, tex: m.tex || 1, skin: !!skins, data: new Float32Array(IN * 16), n: 0, off: 0, vao: null }; v0 += m.n; i0 += m.m;
     }
+    for (const [n, e, L] of chain) { const b = this.meshes[n]; b.e = e; b.lods = L.map(([k, q]) => { const l = this.meshes[k]; l.e = q; return l; }); b.lods.forEach((l, i) => { l.low = b.lods[min(i + 1, b.lods.length - 1)]; }); b.low = b.lods[0]; }
     // near things first, so the depth test can skip whatever they hide
     const rank = n => /^(b_|s_)/.test(n) ? 5 : 1; this.order = Object.values(this.meshes).sort((a, b) => rank(a.name) - rank(b.name));
     this.tris = (this.tris || 0) + ni / 3; const vao = gl.createVertexArray(); for (const m of list) this.meshes[m.name].vao = vao; gl.bindVertexArray(vao); const B = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, B); gl.bufferData(gl.ARRAY_BUFFER, vb, gl.STATIC_DRAW);
@@ -57,12 +71,14 @@ export class Renderer {
   }
   softUp() { if (this.kI) { gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, this.kB); gl.bufferData(gl.ARRAY_BUFFER, this.kV.subarray(0, this.kN * 14), gl.DYNAMIC_DRAW); gl.bindVertexArray(this.kA); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.kE); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.kX.subarray(0, this.kI), gl.DYNAMIC_DRAW); gl.bindVertexArray(null); } if (this.cN) { gl.bindBuffer(gl.ARRAY_BUFFER, this.cB); gl.bufferData(gl.ARRAY_BUFFER, this.cD.subarray(0, this.cN * 3), gl.DYNAMIC_DRAW); } }
   drawSoft(n) { if (!n) return; gl.bindVertexArray(this.kA); gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null); }
-  makeTextures() {
-    const { det, fire } = this.q, p = this.p, mip = s => floor(Math.log2(s)) + 1, one = (pr, t, u, o) => { const f = fbo([t], null, o); target(f); pr.use(u); tri(); freeFbo(f); }; blend(null); gl.disable(gl.DEPTH_TEST);
-    this.det = tex(det, det, 'rgba8', { layers: 8, mips: mip(det), wrap: 'repeat', filter: 'mip', aniso: 4 }); const H = tex(det, det, 'rgba16f', { wrap: 'repeat' });
-    for (let l = 0; l < 8; l++) { one(p.detH, H, { uL: l }); one(p.detN, this.det, { uH: H, uL: l, uN: det }, { layer: l }); } gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.det.t); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); freeTex(H);
+  async makeTextures(tick) {
+    const { det, fire } = this.q, p = this.p, mip = s => floor(Math.log2(s)) + 1, one = (pr, t, u, o) => { const f = fbo([t], null, o); target(f); pr.use(u); tri(); freeFbo(f); },
+      // the slow ones piece by piece: a weak card that is kept busy too long at once is reset by its driver
+      slowly = async (pr, t, u, o, k, a, b) => { for (let y = 0; y < k; y++) { const f = fbo([t], null, o); target(f); gl.enable(gl.SCISSOR_TEST); pr.use(u); for (let x = 0; x < k; x++) { gl.scissor(floor(x * f.w / k), floor(y * f.h / k), Math.ceil(f.w / k), Math.ceil(f.h / k)); tri(); gl.flush(); } gl.disable(gl.SCISSOR_TEST); freeFbo(f); await tick(a + (b - a) * (y + 1) / k); } }; blend(null); gl.disable(gl.DEPTH_TEST);
+    this.det = tex(det, det, 'rgba8', { layers: 8, mips: mip(det), wrap: 'repeat', filter: 'mip', aniso: this.q.lite ? 0 : 4 }); const H = tex(det, det, 'rgba16f', { wrap: 'repeat' });
+    for (let l = 0; l < 8; l++) { await slowly(p.detH, H, { uL: l }, undefined, 2, .6 + l * .015, .61 + l * .015); await slowly(p.detN, this.det, { uH: H, uL: l, uN: det }, { layer: l }, 2, .61 + l * .015, .615 + l * .015); } gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.det.t); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); freeTex(H);
     this.envT = tex(256, 256, 'rgba16f', { mips: 7, filter: 'mip' }); for (let m = 0; m < 7; m++) one(p.env, this.envT, { uR: m / 6 }, { mip: m });
-    this.fire = tex(fire, fire, 'rgba8', { layers: 2 }); for (let l = 0; l < 2; l++) one(p.fire, this.fire, { uSeed: l + 1 }, { layer: l });
+    this.fire = tex(fire, fire, 'rgba8', { layers: 2 }); for (let l = 0; l < 2; l++) await slowly(p.fire, this.fire, { uSeed: l + 1 }, { layer: l }, 8, .74 + l * .07, .81 + l * .07);
     this.noise = tex(512, 512, 'rgba8', { mips: 10, wrap: 'repeat', filter: 'mip' }); one(p.noise, this.noise, {}); gl.bindTexture(gl.TEXTURE_2D, this.noise.t); gl.generateMipmap(gl.TEXTURE_2D);
     this.cau = tex(512, 512, 'rgba16f', { mips: 10, wrap: 'repeat', filter: 'mip' }); this.cauF = fbo([this.cau]);
   }
@@ -75,19 +91,21 @@ export class Renderer {
   drawGround(pr, all) { const g = this.gr; if (!g) return; gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, all ? g.n : g.solid, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null); }
   setShadow(n) { if (this.sh) { freeTex(this.sh); freeFbo(this.shF); } this.sh = tex(n, n, 'd32', { compare: true, filter: 'linear' }); this.shF = fbo([], this.sh); this.shN = n; }
   resize(W, H) { // output size in device pixels
-    const w = max(320, Math.round(W * this.q.scale * this.dyn)), h = max(180, Math.round(H * this.q.scale * this.dyn)); if (this.W === W && this.H === H && this.w === w && this.h === h) return; this.W = W; this.H = H; this.w = w; this.h = h; if (this.canvas.width !== W) this.canvas.width = W; if (this.canvas.height !== H) this.canvas.height = H;
+    const px = this.q.px || 1e9, fit = min(1, Math.sqrt(px / (W * H * this.q.scale ** 2))) * this.q.scale * this.dyn, w = max(320, Math.round(W * fit)), h = max(180, Math.round(H * fit)); if (this.q.lite) { const k = min(1, 1.25 * w / W); W = Math.round(W * k); H = Math.round(H * k); } if (this.W === W && this.H === H && this.w === w && this.h === h) return; this.W = W; this.H = H; this.w = w; this.h = h; if (this.canvas.width !== W) this.canvas.width = W; if (this.canvas.height !== H) this.canvas.height = H;
     if (this.T) { for (const k in this.T) freeTex(this.T[k]); for (const k in this.F) freeFbo(this.F[k]); for (const b of this.bl) { freeTex(b.t); freeFbo(b.f); } } const hw = (w + 1) >> 1, hh = (h + 1) >> 1;
-    const T = this.T = { g0: tex(w, h, 'rgba8', { filter: 'nearest' }), g1: tex(w, h, 'rgba16f', { filter: 'nearest' }), g2: tex(w, h, 'r11g11b10', { filter: 'nearest' }), vel: tex(w, h, 'rg16f', { filter: 'nearest' }), d: tex(w, h, 'd32', { filter: 'nearest' }), ao0: tex(hw, hh, 'rg16f'), ao1: tex(hw, hh, 'rg16f'), fog: tex(hw, hh, 'rgba16f'), lit: tex(w, h, 'rgba16f'), h0: tex(w, h, 'rgba16f'), h1: tex(w, h, 'rgba16f'), hdr: tex(w, h, 'rgba16f'), ds: tex(hw, hh, 'rg16f') };
+    const T = this.T = { g0: tex(w, h, 'rgba8', { filter: 'nearest' }), g1: tex(w, h, 'rgba16f', { filter: 'nearest' }), g2: tex(w, h, 'r11g11b10', { filter: 'nearest' }), vel: tex(w, h, 'rg16f', { filter: 'nearest' }), d: tex(w, h, 'd32', { filter: 'nearest' }), ao0: tex(hw, hh, 'rg16f'), ao1: tex(hw, hh, 'rg16f'), fog: this.q.lite ? tex((hw + 1) >> 1, (hh + 1) >> 1, 'rgba16f') : tex(hw, hh, 'rgba16f'), lit: tex(w, h, 'rgba16f'), h0: tex(w, h, 'rgba16f'), h1: tex(w, h, 'rgba16f'), hdr: tex(w, h, 'rgba16f'), ds: tex(hw, hh, 'rg16f') };
     this.F = { g: fbo([T.g0, T.g1, T.g2, T.vel], T.d), ao0: fbo([T.ao0]), ao1: fbo([T.ao1]), fog: fbo([T.fog]), lit: fbo([T.lit]), h0: fbo([T.h0]), h1: fbo([T.h1]), hdr: fbo([T.hdr]), ds: fbo([T.ds]) };
     this.bl = []; let bw = hw, bh = hh; for (let i = 0; i < 7 && min(bw, bh) > 4; i++) { const t = tex(bw, bh, 'rgba16f'); this.bl.push({ t, f: fbo([t]), w: bw, h: bh }); bw = (bw + 1) >> 1; bh = (bh + 1) >> 1; } this.reset = true;
   }
   // ---------------------------------------------------------------- submission
-  begin() { for (const k in this.meshes) this.meshes[k].n = 0; this.fxN[0] = this.fxN[1] = this.fxN[2] = 0; this.lN = 0; this.dN = 0; this.bN = 0; this.cN = 0; this.kN = 0; this.kI = 0; this.kS = 0; }
+  begin() { this.lodK = 720 / (2 * Math.tan((this.fov || .5) / 2)); for (const k in this.meshes) this.meshes[k].n = 0; this.fxN[0] = this.fxN[1] = this.fxN[2] = 0; this.lN = 0; this.dN = 0; this.bN = 0; this.cN = 0; this.kN = 0; this.kI = 0; this.kS = 0; }
   // fr: 16 bone matrices now, pv: the same a frame ago (flat arrays)
   body(name, now, prev, o) { const r = this.bN++; if (r >= 48) return; this.bD.set(now, r * 384); this.bD.set(prev, r * 384 + 192); this.mesh(name, ZERO, Object.assign({}, o, { vx: r, vy: 0, vz: 0 })); }
   // T: 3x4 transform. o: flash, glow, burn, wobble, seed, hero, vx, vy, vz (movement since last frame)
   mesh(name, T, o = null) {
-    let m = this.meshes[name]; if (!m && name.startsWith('z_') && this.meshes[name.slice(2)]) { m = this.meshes[name] = Object.assign({}, this.meshes[name.slice(2)], { name, data: new Float32Array(IN * 16), n: 0 }); this.order.push(m); } if (!m) { if (!this.warned) this.warned = {}; if (!this.warned[name]) { this.warned[name] = 1; console.warn('missing mesh ' + name); } return; } let i = m.n * IN; if (i + IN > m.data.length) { const d = new Float32Array(m.data.length * 2); d.set(m.data); m.data = d; } const d = m.data; m.n++; for (let k = 0; k < 12; k++) d[i + k] = T[k];
+    let m = this.meshes[name]; if (!m && name.startsWith('z_') && this.meshes[name.slice(2)]) { m = this.meshes[name] = Object.assign({}, this.meshes[name.slice(2)], { name, data: new Float32Array(IN * 16), n: 0 }); this.order.push(m); if (m.lods) m.lods = m.lods.map((l, i) => { const c = this.meshes[name + '#' + (i + 1)] = Object.assign({}, l, { name: name + '#' + (i + 1), data: new Float32Array(IN * 16), n: 0 }); this.order.push(c); return c; }); } if (!m) { if (!this.warned) this.warned = {}; if (!this.warned[name]) { this.warned[name] = 1; console.warn('missing mesh ' + name); } return; }
+    if (m.lods) { const e = this.eye, d = hypot(T[3] - e[0], T[7] - e[1], T[11] - e[2]), k = this.lodK * hypot(T[0], T[4], T[8]) / max(d, 1); let g = -1; while (g + 1 < m.lods.length && m.lods[g + 1].e * k < this.q.lod) g++; if (g >= 0) m = m.lods[g]; }
+    let i = m.n * IN; if (i + IN > m.data.length) { const d = new Float32Array(m.data.length * 2); d.set(m.data); m.data = d; } const d = m.data; m.n++; for (let k = 0; k < 12; k++) d[i + k] = T[k];
     if (o) { d[i + 12] = o.vx || 0; d[i + 13] = o.vy || 0; d[i + 14] = o.vz || 0; d[i + 15] = o.fade !== undefined && o.fade < 1 ? -1 - o.fade : (o.flash || 0); d[i + 16] = o.glow === undefined ? 1 : o.glow; d[i + 17] = o.burn || 0; d[i + 18] = o.wobble || 0; d[i + 19] = min(o.seed || 0, 0.99) + (o.hero ? 1 : 0); }
     if (!o) { d[i + 12] = d[i + 13] = d[i + 14] = d[i + 15] = 0; d[i + 16] = 1; d[i + 17] = d[i + 18] = d[i + 19] = 0; } const c = o && o.tint, q = o && o.tint2; d[i + 20] = c ? c[0] : 1; d[i + 21] = c ? c[1] : 1; d[i + 22] = c ? c[2] : 1; d[i + 24] = q ? q[0] : 1; d[i + 25] = q ? q[1] : 1; d[i + 26] = q ? q[2] : 1;
   }
@@ -112,11 +130,11 @@ export class Renderer {
   drawMeshes(pr, shadow, skin = false) {
     if (skin) { if (!this.bN) return; pr.set({ uBones: this.bT }); }
     gl.bindBuffer(gl.ARRAY_BUFFER, this.iB); const u = pr.u; let cur = null;
-    for (const m of this.order) { if (!m.n || m.skin !== skin || (shadow && m.name.startsWith('z_'))) continue; if (m.vao !== cur) gl.bindVertexArray(cur = m.vao); for (let l = 0; l < 7; l++) gl.vertexAttribPointer(4 + l, 4, gl.FLOAT, false, IN * 4, m.off + l * 16); gl.uniform3fv(u.uB0.l, m.b0); gl.uniform3fv(u.uB1.l, m.b1); if (!shadow) gl.uniform1f(u.uTexS.l, m.tex); gl.drawElementsInstanced(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, m.first, m.n); }
+    for (const m of this.order) { if (!m.n || m.skin !== skin || (shadow && m.name.startsWith('z_'))) continue; if (m.vao !== cur) gl.bindVertexArray(cur = m.vao); for (let l = 0; l < 7; l++) gl.vertexAttribPointer(4 + l, 4, gl.FLOAT, false, IN * 4, m.off + l * 16); gl.uniform3fv(u.uB0.l, m.b0); gl.uniform3fv(u.uB1.l, m.b1); if (!shadow) gl.uniform1f(u.uTexS.l, m.tex); const g = shadow && m.low || m; gl.drawElementsInstanced(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, g.first, m.n); }
     gl.bindVertexArray(null);
   }
   render(cam, E, time, dt) {
-    if (this.mute) return; // tests that only need the logic
+    this.eye = cam.eye; this.fov = cam.fov; if (this.mute) return; // tests that only need the logic
     const { p, T, F, w, h } = this, fr = this.frame++, tq = this.timerStart(); gl.disable(gl.SCISSOR_TEST); gl.colorMask(true, true, true, true);
     // matrices
     const asp = w / h, near = 0.6, far = E.far || 160; perspective(this.P, cam.fov, asp, near, far); lookAt(this.V, cam.eye, cam.at, cam.up); mul4(this.VPn, this.P, this.V); this.PJ.set(this.P);
@@ -141,7 +159,7 @@ export class Renderer {
     const sh = { uSh: this.sh, uSVP: this.SVP, uShT: 1 / this.shN }; target(F.fog); p.fog.use(Object.assign({ uD: T.d, uNoise: this.noise, uIVP: this.IVP, uCam: cam.eye, uFogA: E.fogA, uFogK: E.fogK, uFog: E.fog, uTime: time, uFrame: fr, uWind: E.wind || [1, 0.3], uL: L }, sh, water)); tri();
     // surfaces lit by sun, fill, sky
     target(F.lit); p.light.use(Object.assign({ uG0: T.g0, uG1: T.g1, uG2: T.g2, uD: T.d, uAO: T.ao0, uEnv: this.envT, uNoise: this.noise, uIVP: this.IVP, uCam: cam.eye, uL: L, uKey: E.key, uSky: E.sky, uGnd: E.gnd, uFillD: E.fillD, uFill: E.fill, uRim: E.rim, uEnvK: E.envK, uEnvS: E.envS, uEnvR: E.envR, uFrame: fr, uTime: time, uDeep: E.deep || [1, 1, 1, 50], uSkZ: E.skZ || [.01, .015, .03], uSkH: E.skH || [.04, .05, .08], uSkK: E.skK || [.1, .1, .12], uSkC: E.skC || [1, 1, 1], uSkS: E.skS || [0, 0, 1, .002], uSkM: E.skM || [0, 0, 1, 0], uSkB: E.skB || [0, 0, 0, 0], uPrev: fr & 1 ? T.h0 : T.h1, uPVPc: this.PVP, uVPc: this.VPn, uRf: this.reset ? [0, 0] : [E.refl || 0, E.reflK || 0], uFar: E.far3 || E.skH || [0, 0, 0], uFarK: E.farK || 0 }, sh, water)); tri();
-    gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.SRC_ALPHA, gl.ZERO, gl.ONE); p.fogup.use({ uT: T.fog, uAO: T.ao0, uD: T.d, uPx: [2 / w, 2 / h], uZ: Z }); tri();
+    gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.SRC_ALPHA, gl.ZERO, gl.ONE); p.fogup.use({ uT: T.fog, uAO: T.ao0, uD: T.d, uPx: [1 / T.fog.w, 1 / T.fog.h], uZ: Z }); tri();
     // point lights
     if (this.lN) { blend('add'); gl.bindVertexArray(this.lV.v); gl.bindBuffer(gl.ARRAY_BUFFER, this.lV.b); gl.bufferData(gl.ARRAY_BUFFER, this.lA.subarray(0, this.lN * 8), gl.DYNAMIC_DRAW); p.pl.use({ uV: this.V, uPr: [this.P[0], this.P[5]], uG0: T.g0, uG1: T.g1, uD: T.d, uAO: T.ao0, uFogT: T.fog, uIVP: this.IVP, uCam: cam.eye, uPx: px, uAir: E.air ?? 0.008 }); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.lN); gl.bindVertexArray(null); }
     // temporal resolve
